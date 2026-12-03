@@ -56,6 +56,13 @@ export default function Sidebar({ activeNav, onNavigate }) {
           <FiMessageCircle className="nav-icon" />
           <span>Chatbot Audit Log</span>
         </div>
+        <div
+          className={`nav-item ${activeNav === "Knowledge Base" ? "active" : ""}`}
+          onClick={() => onNavigate && onNavigate("Knowledge Base")}
+        >
+          <FiBookOpen className="nav-icon" />
+          <span>Knowledge Base</span>
+        </div>
         <div className="nav-item"><FiFolder className="nav-icon" /><span>Content Center</span></div>
       </div>
 
