@@ -43,7 +43,13 @@ export default function Sidebar({ activeNav, onNavigate }) {
           <FiChevronDown className="arrow-icon" />
         </div>
         <div className="nav-item"><FiAward className="nav-icon" /><span>Coupon</span></div>
-        <div className="nav-item"><FiShare2 className="nav-icon" /><span>Referral Program</span></div>
+        <div
+          className={`nav-item ${activeNav === "Referral Program" ? "active" : ""}`}
+          onClick={() => onNavigate && onNavigate("Referral Program")}
+        >
+          <FiShare2 className="nav-icon" />
+          <span>Referral Program</span>
+        </div>
         <div className="nav-item"><FiGrid className="nav-icon" /><span>Branch</span></div>
         <div className="nav-item"><FiUser className="nav-icon" /><span>Learners</span></div>
         <div className="nav-item"><FiBarChart2 className="nav-icon" /><span>Lead Management</span></div>

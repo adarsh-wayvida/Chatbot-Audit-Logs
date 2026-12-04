@@ -4,6 +4,7 @@ import Sidebar from "./Sidebar";
 import Footer from "./Footer";
 import ChatbotAuditLog from "../../pages/ChatbotAuditLog";
 import KnowledgeBase from "../../pages/KnowledgeBase";
+import ReferralProgram from "../../pages/ReferralProgram";
 import "./AdminLayout.css";
 
 export default function AdminLayout({ children }) {
@@ -18,6 +19,8 @@ export default function AdminLayout({ children }) {
             <ChatbotAuditLog />
           ) : activeNav === "Knowledge Base" ? (
             <KnowledgeBase />
+          ) : activeNav === "Referral Program" ? (
+            <ReferralProgram />
           ) : (
             <div className="dashboard-container">
               <img src="/main-container.png" alt="Wayvida Dashboard" />
