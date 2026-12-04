@@ -56,9 +56,9 @@ export default function ReferralProgram() {
   const [itemCount] = useState(11);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  // Conversion Rate State
-  const [wayvidaCoin, setWayvidaCoin] = useState("5");
-  const [rupee, setRupee] = useState("20");
+  // Conversion Rate State - Updated default to 100 Wayvida Coin = ₹1
+  const [wayvidaCoin, setWayvidaCoin] = useState("100");
+  const [rupee, setRupee] = useState("1");
 
   // Referral Rewards State - Empty values with placeholders
   const [rewards, setRewards] = useState([
