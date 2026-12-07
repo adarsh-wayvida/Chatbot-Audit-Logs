@@ -413,6 +413,7 @@
   display: flex;
   border: 1px solid #e2e8f0;
   border-radius: 8px;
+  height: 520px;
   min-height: 440px;
   background-color: #ffffff;
   overflow: hidden;
@@ -483,6 +484,14 @@
   color: #0284c7;
 }
 
+.folder-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .kb-tree-children {
   padding-left: 24px;
   display: flex;
@@ -525,6 +534,7 @@
 
 .doc-name {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -613,10 +623,11 @@
 }
 
 .kb-doc-title {
-  font-size: 20px;
-  font-weight: 700;
-  color: #0f172a;
+  font-size: 22px;
+  font-weight: 600;
+  color: #1A3353;
   margin: 0 0 10px 0;
+  line-height: 1.3;
 }
 
 .kb-doc-tags-row {
@@ -694,26 +705,91 @@
   line-height: 1.6;
   color: #334155;
   font-size: 14px;
+  font-weight: 400;
   margin-bottom: 24px;
 }
 
 .doc-h3 {
   font-size: 16px;
-  font-weight: 700;
-  color: #0f172a;
-  margin: 16px 0 8px 0;
+  font-weight: 600;
+  color: #1A3353;
+  margin: 20px 0 10px 0;
+  line-height: 1.35;
+}
+
+.doc-h3:first-child {
+  margin-top: 0;
 }
 
 .doc-h4 {
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 600;
-  color: #1e293b;
-  margin: 14px 0 6px 0;
+  color: #1A3353;
+  margin: 18px 0 10px 0;
+  line-height: 1.4;
 }
 
 .doc-p {
-  margin-bottom: 12px;
-  white-space: pre-wrap;
+  margin: 0 0 16px 0;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.6;
+  color: #334155;
+  white-space: normal;
+}
+
+.kb-doc-ol {
+  margin: 0 0 18px 0;
+  padding-left: 20px;
+  color: #334155;
+}
+
+.kb-doc-li {
+  margin-bottom: 10px;
+  font-size: 14px;
+  line-height: 1.6;
+  font-weight: 400;
+  color: #334155;
+}
+
+.kb-doc-li:last-child {
+  margin-bottom: 0;
+}
+
+.kb-doc-feature-name {
+  font-weight: 500;
+  color: #1A3353;
+}
+
+.kb-doc-feature-desc {
+  font-weight: 400;
+  color: #334155;
+}
+
+.kb-doc-faq-block {
+  margin: 0 0 8px 0;
+}
+
+.kb-doc-faq-q {
+  margin: 0 0 6px 0;
+  font-size: 14px;
+  line-height: 1.6;
+  font-weight: 500;
+  color: #1A3353;
+}
+
+.kb-doc-faq-a {
+  margin: 0 0 16px 0;
+  font-size: 14px;
+  line-height: 1.6;
+  font-weight: 400;
+  color: #334155;
+  padding-left: 0;
+}
+
+.kb-md-strong {
+  font-weight: 600;
+  color: #1A3353;
 }
 
 /* AI HEALTH CARD */
@@ -2417,4 +2493,384 @@
   .kb-add-type-cards {
     grid-template-columns: 1fr;
   }
+}
+
+/* FAQ generation / approval (Edit Content Q&A section) */
+.kb-editor-qa-header-row {
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.kb-editor-qa-header-left {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.kb-editor-qa-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+
+.kb-editor-add-qa-btn-inline {
+  align-self: auto;
+}
+
+.kb-qa-secondary-action {
+  background: transparent;
+  border: none;
+  padding: 0;
+  font-family: 'Roboto', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #045C99;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.kb-qa-secondary-action:hover {
+  text-decoration: underline;
+}
+
+.kb-qa-secondary-action.danger {
+  color: #DC6A5A;
+}
+
+.kb-qa-secondary-action.danger:hover {
+  color: #C65343;
+}
+
+.kb-editor-qa-card-top-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.kb-editor-qa-card-top-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.kb-qa-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.kb-qa-status-pill.ai-suggested {
+  background: #E8F4FC;
+  color: #045C99;
+  border: 1px solid #D3E8F5;
+}
+
+.kb-qa-status-pill.approved {
+  background: #ECFDF3;
+  color: #15803D;
+  border: 1px solid #BBF7D0;
+}
+
+.kb-qa-status-pill.needs-approval {
+  background: #FFFBEB;
+  color: #B45309;
+  border: 1px solid #FDE68A;
+}
+
+.kb-qa-approve-btn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid #B9DDF2;
+  background: #F4FAFD;
+  color: #045C99;
+  font-family: 'Roboto', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.kb-qa-approve-btn:hover {
+  background: #E8F4FC;
+}
+
+.kb-qa-undo-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  font-family: 'Roboto', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  color: #64748B;
+  cursor: pointer;
+}
+
+.kb-qa-undo-btn:hover {
+  color: #045C99;
+  text-decoration: underline;
+}
+
+.kb-qa-delete-btn {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #94A3B8;
+  border-radius: 4px;
+  cursor: pointer;
+  padding: 0;
+}
+
+.kb-qa-delete-btn:hover {
+  color: #DC6A5A;
+  background: #FFF7F6;
+  border-color: #F6D7D2;
+}
+
+.kb-editor-qa-section.is-highlighted {
+  background: #F3F9FD;
+  border: 1px solid #D7EAF6;
+  border-radius: 8px;
+  padding: 16px;
+  margin-top: 6px;
+}
+
+.kb-faq-loading-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 24px 20px;
+}
+
+.kb-faq-loading-title {
+  margin: 0 0 4px 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #1A3353;
+  font-family: 'Roboto', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+/* Q&A reorder + generation audit details */
+.kb-qa-drag-handle {
+  width: 20px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin-right: 2px;
+  cursor: grab;
+  border-radius: 4px;
+  color: #94A3B8;
+  flex-shrink: 0;
+}
+.kb-qa-drag-handle:hover {
+  background: #F1F5F9;
+  color: #64748B;
+}
+.kb-qa-drag-handle:active { cursor: grabbing; }
+.kb-qa-drag-handle:focus-visible {
+  outline: 2px solid rgba(4, 92, 153, 0.25);
+  outline-offset: 1px;
+}
+.kb-qa-drag-dots {
+  width: 10px;
+  height: 14px;
+  display: grid;
+  grid-template-columns: repeat(2, 3px);
+  grid-template-rows: repeat(3, 3px);
+  gap: 2px 4px;
+}
+.kb-qa-drag-dots span {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  display: block;
+}
+.kb-editor-qa-card.is-dragging {
+  opacity: 0.55;
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.12);
+}
+.kb-editor-qa-card.is-drag-over {
+  box-shadow: inset 0 3px 0 #045C99;
+  background: #FAFCFE;
+}
+
+.kb-qa-gen-meta {
+  margin: -2px 0 12px 0;
+}
+.kb-qa-gen-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.kb-qa-gen-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #64748B;
+  font-family: 'Roboto', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  flex-wrap: wrap;
+}
+.kb-qa-gen-dot { color: #94A3B8; }
+.kb-qa-gen-info-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin-left: 2px;
+}
+.kb-qa-gen-info-icon { color: #94A3B8; cursor: help; }
+.kb-qa-gen-tooltip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 260px;
+  padding: 8px 10px;
+  background: #1A3353;
+  color: #ffffff;
+  font-size: 11px;
+  line-height: 1.45;
+  border-radius: 6px;
+  box-shadow: 0 6px 16px rgba(0,0,0,0.14);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+  z-index: 20;
+}
+.kb-qa-gen-info-wrap:hover .kb-qa-gen-tooltip,
+.kb-qa-gen-info-wrap:focus-within .kb-qa-gen-tooltip { opacity: 1; }
+.kb-qa-gen-details-toggle {
+  background: transparent;
+  border: none;
+  padding: 0;
+  font-family: 'Roboto', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #045C99;
+  cursor: pointer;
+}
+.kb-qa-gen-details-toggle:hover { text-decoration: underline; }
+
+.kb-qa-gen-details-panel {
+  margin-top: 10px;
+  padding: 12px 14px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 6px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 20px;
+}
+.kb-qa-gen-detail {
+  display: flex;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  min-width: 0;
+}
+.kb-qa-gen-detail-label {
+  color: #64748B;
+  font-weight: 500;
+  min-width: 130px;
+  flex-shrink: 0;
+}
+.kb-qa-gen-detail-value {
+  color: #334155;
+  word-break: break-word;
+}
+.kb-add-qa-menu-item:disabled {
+  color: #A0AEC0;
+  cursor: not-allowed;
+}
+.kb-add-qa-menu-item:disabled:hover {
+  background: transparent;
+  color: #A0AEC0;
+}
+@media (max-width: 900px) {
+  .kb-qa-gen-details-panel { grid-template-columns: 1fr; }
+}
+/* Disabled AI Search toggle for drafts */
+.wayvida-popover-menu .popover-item.toggle-row.is-disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.wayvida-popover-menu .popover-item.toggle-row.is-disabled:hover {
+  background-color: transparent;
+}
+.wayvida-toggle-switch.disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+/* Preview more menu */
+.kb-preview-more-wrap { position: relative; }
+.kb-mini-action-btn.active { border-color: #045C99; color: #045C99; background: #F4FAFD; }
+.kb-preview-more-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 180px;
+  background: #ffffff;
+  border: 1px solid #CBD5E1;
+  border-radius: 6px;
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.1);
+  padding: 4px;
+  z-index: 40;
+}
+.kb-preview-more-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  font-family: 'Roboto', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 12.5px;
+  color: #334155;
+  cursor: pointer;
+}
+.kb-preview-more-item:hover { background: #F1F5F9; color: #045C99; }
+.kb-preview-more-item.danger { color: #DC6A5A; }
+.kb-preview-more-item.danger:hover { background: #FFF7F6; color: #C65343; }
+.vector-badge.muted {
+  background-color: #F8FAFC;
+  color: #64748B;
+  border-color: #E2E8F0;
+}
+.kb-editor-toggle-item-stack { flex-direction: column; align-items: flex-start; gap: 4px; }
+.kb-editor-toggle-topline { display: flex; align-items: center; gap: 6px; }
+.kb-editor-toggle-helper { font-size: 11.5px; color: #64748B; line-height: 1.4; font-weight: 400; }
+.kb-move-label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #334155;
+  margin-bottom: 6px;
+}
+.kb-move-select {
+  width: 100%;
+  min-width: 0;
+  margin-bottom: 4px;
 }
