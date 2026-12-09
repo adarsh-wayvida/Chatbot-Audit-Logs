@@ -93,7 +93,7 @@ const initialMockTree = [
     children: [
       {
         id: "doc-course-mgmt",
-        name: "Course Management & Curriculum Setup",
+        name: "Course Management and Curriculum Setup Guide",
         type: "doc",
         status: "Draft",
         scope: "Wayvida Internal",
@@ -114,7 +114,7 @@ const initialMockTree = [
       },
       {
         id: "doc-enrollment-refunds",
-        name: "Enrollment & Refund Policies",
+        name: "Student Enrollment, Access and Refund Policies",
         type: "doc",
         status: "Published",
         scope: "Public Help Docs",
@@ -132,7 +132,7 @@ const initialMockTree = [
       },
       {
         id: "doc-assessments",
-        name: "Creating and Managing Assessments",
+        name: "Creating and Managing Online Assessments for Learners",
         type: "doc",
         status: "Published",
         scope: "Wayvida Internal",
@@ -149,7 +149,7 @@ const initialMockTree = [
       },
       {
         id: "doc-live-class-setup",
-        name: "Live Class Setup Guide",
+        name: "Live Class Scheduling and Faculty Management Guide",
         type: "doc",
         status: "Published",
         scope: "Wayvida Internal",
@@ -166,7 +166,7 @@ const initialMockTree = [
       },
       {
         id: "doc-certificates",
-        name: "Certificates & Course Completion",
+        name: "Course Completion and Certificate Configuration",
         type: "doc",
         status: "Draft",
         scope: "Wayvida Internal",
@@ -183,7 +183,7 @@ const initialMockTree = [
       },
       {
         id: "doc-pricing-coupons",
-        name: "Course Pricing and Coupons",
+        name: "Course Pricing, Discounts and Coupon Management",
         type: "doc",
         status: "Archived",
         scope: "Wayvida Internal",
@@ -210,7 +210,7 @@ const initialMockTree = [
     children: [
       {
         id: "doc-getting-started-wayvida",
-        name: "Getting Started with Wayvida",
+        name: "Getting Started with the Wayvida Platform",
         type: "doc",
         status: "Published",
         scope: "Public Help Docs",
@@ -227,7 +227,7 @@ const initialMockTree = [
       },
       {
         id: "doc-ai-tutor-kb",
-        name: "AI Tutor & Knowledge Base",
+        name: "AI Tutor and Knowledge Base Configuration Guide",
         type: "doc",
         status: "Published",
         scope: "Wayvida Internal",
@@ -244,7 +244,7 @@ const initialMockTree = [
       },
       {
         id: "doc-student-analytics",
-        name: "Student Progress Analytics",
+        name: "Student Progress Tracking and Performance Analytics",
         type: "doc",
         status: "Draft",
         scope: "Wayvida Internal",
@@ -261,7 +261,7 @@ const initialMockTree = [
       },
       {
         id: "doc-live-webinar",
-        name: "Live Class and Webinar Features",
+        name: "Live Classes, Webinars and Recorded Sessions",
         type: "doc",
         status: "Published",
         scope: "Wayvida Internal",
@@ -278,7 +278,7 @@ const initialMockTree = [
       },
       {
         id: "doc-payment-subscription",
-        name: "Payment and Subscription Management",
+        name: "Payment Gateway and Subscription Management",
         type: "doc",
         status: "Published",
         scope: "Wayvida Internal",
@@ -305,7 +305,7 @@ const initialMockTree = [
     children: [
       {
         id: "doc-account-setup",
-        name: "Account Setup Guide",
+        name: "Administrator Account Setup and Security Guide",
         type: "doc",
         status: "Published",
         scope: "Public Help Docs",
@@ -322,7 +322,7 @@ const initialMockTree = [
       },
       {
         id: "doc-institute-profile",
-        name: "Institute Profile Configuration",
+        name: "Institute Profile, Branding and Domain Configuration",
         type: "doc",
         status: "Published",
         scope: "Public Help Docs",
@@ -339,7 +339,7 @@ const initialMockTree = [
       },
       {
         id: "doc-add-faculty-learners",
-        name: "Adding Faculty and Learners",
+        name: "Adding Faculty, Staff and Learner Accounts",
         type: "doc",
         status: "Published",
         scope: "Public Help Docs",
@@ -366,7 +366,7 @@ const initialMockTree = [
     children: [
       {
         id: "doc-login-access",
-        name: "Login and Access Issues",
+        name: "Troubleshooting Login and Account Access Issues",
         type: "doc",
         status: "Published",
         scope: "Public Help Docs",
@@ -383,7 +383,7 @@ const initialMockTree = [
       },
       {
         id: "doc-video-playback",
-        name: "Video Playback Problems",
+        name: "Video Playback, Buffering and Streaming Problems",
         type: "doc",
         status: "Published",
         scope: "Public Help Docs",
@@ -400,7 +400,7 @@ const initialMockTree = [
       },
       {
         id: "doc-payment-failure",
-        name: "Payment Failure Resolution",
+        name: "Payment Failure, Checkout and Invoice Resolution",
         type: "doc",
         status: "Draft",
         scope: "Public Help Docs",
@@ -417,7 +417,7 @@ const initialMockTree = [
       },
       {
         id: "doc-live-class-connection",
-        name: "Live-Class Connection Issues",
+        name: "Live Class Audio, Video and Connection Issues",
         type: "doc",
         status: "Published",
         scope: "Public Help Docs",
@@ -497,7 +497,9 @@ export default function KnowledgeBase() {
   const [deleteDraftConfirmDoc, setDeleteDraftConfirmDoc] = useState(null);
   const [discardDraftChangesConfirmDoc, setDiscardDraftChangesConfirmDoc] = useState(null);
   const [moveDocModal, setMoveDocModal] = useState(null); // { docId, folderName }
-  const [changeScopeModal, setChangeScopeModal] = useState(null); // { docId, scope }
+  const [changeScopeModal, setChangeScopeModal] = useState(null); // { kind, id, name, status, currentScope, vectorIndexed, newScope, applyToChildren, affectedDocs, affectedFolders }
+  const [changeScopeWiderConfirm, setChangeScopeWiderConfirm] = useState(false);
+  const changeScopeTriggerRef = useRef(null);
 
   // Add Content Screen State
   const [isAdding, setIsAdding] = useState(false);
@@ -566,6 +568,13 @@ export default function KnowledgeBase() {
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+
+  useEffect(() => {
+    if (!changeScopeModal) return;
+    const onKey = (e) => { if (e.key === "Escape") { if (changeScopeWiderConfirm) setChangeScopeWiderConfirm(false); else closeChangeScopeModal(); } };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [changeScopeModal, changeScopeWiderConfirm]);
 
   // Toggle folder open/close
   const toggleFolder = (folderId) => {
@@ -812,12 +821,107 @@ export default function KnowledgeBase() {
     showToast("Document moved.");
   };
 
-  const applyChangeScope = () => {
-    if (!changeScopeModal?.docId || !changeScopeModal?.scope) return;
-    updateDocInTree(changeScopeModal.docId, (d) => ({ ...d, scope: changeScopeModal.scope }));
-    setChangeScopeModal(null);
+  const getSupportedScopes = () => ([
+    { value: "Wayvida Internal", description: "Available only to authorised Wayvida team members." },
+    { value: "Public", description: "Available to users who can access the public knowledge experience." },
+    { value: "Draft Only", description: "Available only while drafting; not visible to end users." }
+  ]);
+
+  const getScopeRank = (scope) => ({ "Draft Only": 0, "Wayvida Internal": 1, "Public": 2 }[scope] ?? 1);
+  const isWiderScopeChange = (from, to) => getScopeRank(to) > getScopeRank(from);
+
+  const countFolderDescendants = (folder) => {
+    let docs = 0;
+    let folders = 0;
+    const walk = (items) => {
+      (items || []).forEach((it) => {
+        if (it.type === "folder") { folders += 1; walk(it.children || []); }
+        else { docs += 1; }
+      });
+    };
+    walk(folder?.children || []);
+    return { docs, folders };
+  };
+
+  const openChangeScopeModal = (target, triggerEl) => {
+    if (!target) return;
+    if (triggerEl) changeScopeTriggerRef.current = triggerEl;
+    const kind = target.type === "folder" ? "folder" : "doc";
+    const currentScope = target.scope || "Wayvida Internal";
+    const descendants = kind === "folder" ? countFolderDescendants(target) : { docs: 0, folders: 0 };
+    setChangeScopeModal({
+      kind,
+      id: target.id,
+      name: target.name,
+      status: target.status || (kind === "folder" ? "Folder" : "Draft"),
+      currentScope,
+      vectorIndexed: target.vectorIndexed !== false,
+      newScope: currentScope,
+      applyToChildren: false,
+      affectedDocs: descendants.docs,
+      affectedFolders: descendants.folders,
+    });
+    setChangeScopeWiderConfirm(false);
+    setActiveMenuId(null);
     setPreviewMenuOpen(false);
-    showToast("Scope updated.");
+  };
+
+  const closeChangeScopeModal = () => {
+    setChangeScopeModal(null);
+    setChangeScopeWiderConfirm(false);
+    const el = changeScopeTriggerRef.current;
+    if (el && typeof el.focus === "function") {
+      setTimeout(() => { try { el.focus(); } catch { /* ignore */ } }, 0);
+    }
+  };
+
+  const performScopeChange = () => {
+    if (!changeScopeModal) return;
+    const { kind, id, newScope, applyToChildren } = changeScopeModal;
+    if (!newScope) return;
+    if (kind === "folder") {
+      setTreeData((prev) => prev.map((item) => {
+        if (item.id !== id) return item;
+        const next = { ...item, scope: newScope };
+        if (applyToChildren) {
+          const applyDeep = (children) => (children || []).map((c) => ({
+            ...c,
+            scope: newScope,
+            ...(c.children ? { children: applyDeep(c.children) } : {})
+          }));
+          next.children = applyDeep(item.children);
+        }
+        return next;
+      }));
+    } else {
+      updateDocInTree(id, (d) => ({ ...d, scope: newScope }));
+      const doc = findDocInTree(id);
+      if (doc?.status === "Published" && doc?.vectorIndexed !== false) {
+        setFaqAuditLog((prev) => [{
+          userId: "usr-sajan-kumar", userName: "Sajan Kumar",
+          documentId: id, documentVersion: (doc?.versions?.[0]?.version || "v1.0").replace(" (Current)", ""),
+          timestamp: new Date().toISOString(), startTime: new Date().toISOString(), completionTime: new Date().toISOString(),
+          latencyMs: 0, creditsConsumed: 0, faqCount: 0, requestId: `AI-SEARCH-${Date.now()}`,
+          modelOrWorkflow: "AI Search Indexing", result: "Successful", action: `Scope changed to ${newScope}; AI Search access update queued`
+        }, ...prev]);
+      }
+    }
+    const shouldUpdateSearch = kind === "doc"
+      ? (findDocInTree(id)?.status === "Published" && findDocInTree(id)?.vectorIndexed !== false)
+      : false;
+    closeChangeScopeModal();
+    showToast(shouldUpdateSearch ? "Scope changed. AI Search access is being updated." : "Content scope changed successfully.");
+  };
+
+  const requestScopeChange = () => {
+    if (!changeScopeModal) return;
+    const { currentScope, newScope } = changeScopeModal;
+    if (!newScope || newScope === currentScope) return;
+    if (isWiderScopeChange(currentScope, newScope)) {
+      setChangeScopeWiderConfirm(true);
+      return;
+    }
+    performScopeChange();
   };
 
   // Toggle Status (Publish / Un-Publish)
@@ -1710,7 +1814,7 @@ export default function KnowledgeBase() {
                             className={`folder-arrow ${item.expanded ? 'open' : ''}`} 
                           />
                           <FiFolder size={15} className="folder-icon" />
-                          <span className="folder-name" title={item.name}>{item.name}</span>
+                          <span className="folder-name kb-tree-name-trunc" title={item.name} tabIndex={0}>{item.name}</span>
 
                           {/* 3-DOTS CONTEXT MENU BUTTON FOR FOLDER (UNTOUCHED BLUE MODAL TRIGGER) */}
                           <div className="kb-tree-action-wrapper" ref={activeMenuId === item.id ? menuRef : null}>
@@ -1747,7 +1851,7 @@ export default function KnowledgeBase() {
                                 <div className="popover-item" onClick={() => { setActiveMenuId(null); showToast("Rename folder trigger"); }}>
                                   <span>Edit Name</span>
                                 </div>
-                                <div className="popover-item" onClick={() => { setActiveMenuId(null); showToast("Scope menu trigger"); }}>
+                                <div className="popover-item" onClick={(e) => { openChangeScopeModal(item, e.currentTarget); }}>
                                   <span>Change Scope</span>
                                 </div>
 
@@ -1789,7 +1893,7 @@ export default function KnowledgeBase() {
                                   </div>
 
                                   <FiFileText size={14} className="doc-icon" />
-                                  <span className="doc-name" title={child.name}>{child.name}</span>
+                                  <span className="doc-name kb-tree-name-trunc" title={child.name} tabIndex={0}>{child.name}</span>
                                   {child.status && renderTreeStatusDot(child.status)}
 
                                   {/* 3-DOTS CONTEXT MENU BUTTON FOR ARTICLE (UNTOUCHED BLUE MODAL TRIGGER) */}
@@ -1827,7 +1931,7 @@ export default function KnowledgeBase() {
                                         <div className="popover-item" onClick={(e) => togglePublishStatus(child.id, e)}>
                                           <span>{child.status === "Published" ? "Un-Publish" : "Publish Document"}</span>
                                         </div>
-                                        <div className="popover-item" onClick={() => { setActiveMenuId(null); showToast("Changing document scope..."); }}>
+                                        <div className="popover-item" onClick={(e) => { openChangeScopeModal(child, e.currentTarget); }}>
                                           <span>Change Scope</span>
                                         </div>
 
@@ -1873,7 +1977,7 @@ export default function KnowledgeBase() {
                         </div>
 
                         <FiFileText size={14} className="doc-icon" />
-                        <span className="doc-name" title={item.name}>{item.name}</span>
+                        <span className="doc-name kb-tree-name-trunc" title={item.name} tabIndex={0}>{item.name}</span>
                         {item.status && renderTreeStatusDot(item.status)}
 
                         {/* 3-DOTS CONTEXT MENU BUTTON FOR TOP-LEVEL ARTICLE */}
@@ -1911,7 +2015,7 @@ export default function KnowledgeBase() {
                               <div className="popover-item" onClick={(e) => togglePublishStatus(item.id, e)}>
                                 <span>{item.status === "Published" ? "Un-Publish" : "Publish Document"}</span>
                               </div>
-                              <div className="popover-item" onClick={() => { setActiveMenuId(null); showToast("Changing document scope..."); }}>
+                              <div className="popover-item" onClick={(e) => { openChangeScopeModal(item, e.currentTarget); }}>
                                 <span>Change Scope</span>
                               </div>
 
@@ -2530,21 +2634,21 @@ export default function KnowledgeBase() {
                     <span>Preview</span>
                     {selectedDoc && (
                       <div className="kb-preview-top-actions">
-                        <button type="button" className="kb-mini-action-btn" onClick={() => handleOpenVersionHistory(selectedDoc, { stopPropagation: () => {} })}>
-                          <FiClock size={12} /> Version History
+                        <button type="button" className="kb-editor-btn kb-editor-btn-cancel" onClick={() => handleOpenVersionHistory(selectedDoc, { stopPropagation: () => {} })}>
+                          <FiClock size={16} /> Version History
                         </button>
-                        <button type="button" className="kb-mini-action-btn" onClick={() => openEditScreen(selectedDoc)}>
-                          <FiEdit2 size={12} /> Edit
+                        <button type="button" className="kb-editor-btn kb-editor-btn-cancel" onClick={() => openEditScreen(selectedDoc)}>
+                          <FiEdit2 size={16} /> Edit
                         </button>
                         <button
                           type="button"
-                          className="kb-mini-action-btn"
+                          className="kb-editor-btn kb-editor-btn-save-draft"
                           onClick={() => { setCopiedFaq(true); setTimeout(() => setCopiedFaq(false), 2000); }}
                         >
-                          <FiZap size={12} /> Test with AI
+                          <FiZap size={16} /> Test with AI
                         </button>
                         {selectedDoc.status === "Draft" && (
-                          <button type="button" className="kb-mini-action-btn primary" onClick={() => publishDoc(selectedDoc)}>
+                          <button type="button" className="kb-editor-btn kb-editor-btn-publish" onClick={() => publishDoc(selectedDoc)}>
                             Publish
                           </button>
                         )}
@@ -2552,18 +2656,18 @@ export default function KnowledgeBase() {
                           <div className="kb-preview-more-wrap" ref={previewMenuRef}>
                             <button
                               type="button"
-                              className={`kb-mini-action-btn ${previewMenuOpen ? "active" : ""}`}
+                              className={`kb-editor-btn kb-editor-btn-cancel kb-editor-icon-btn ${previewMenuOpen ? "is-active" : ""}`}
                               aria-label="More actions"
                               aria-haspopup="menu"
                               aria-expanded={previewMenuOpen}
                               onClick={() => setPreviewMenuOpen((v) => !v)}
                             >
-                              <FiMoreVertical size={14} />
+                              <FiMoreVertical size={16} />
                             </button>
                             {previewMenuOpen && (
                               <div className="kb-preview-more-menu" role="menu">
                                 <button type="button" className="kb-preview-more-item" onClick={() => { setMoveDocModal({ docId: selectedDoc.id, folderName: selectedDoc.category || getDefaultFolderForSelection() }); setPreviewMenuOpen(false); }}>Move to another folder</button>
-                                <button type="button" className="kb-preview-more-item" onClick={() => { setChangeScopeModal({ docId: selectedDoc.id, scope: selectedDoc.scope || "Wayvida Internal" }); setPreviewMenuOpen(false); }}>Change scope</button>
+                                <button type="button" className="kb-preview-more-item" onClick={(e) => { openChangeScopeModal(selectedDoc, e.currentTarget); }}>Change scope</button>
                                 <button type="button" className="kb-preview-more-item" onClick={() => duplicateDoc(selectedDoc)}>Duplicate</button>
                                 {selectedDoc.hasDraftChanges && selectedDoc.status === "Published" && (
                                   <button type="button" className="kb-preview-more-item danger" onClick={() => { setDiscardDraftChangesConfirmDoc(selectedDoc); setPreviewMenuOpen(false); }}>Discard draft changes</button>
@@ -2589,43 +2693,37 @@ export default function KnowledgeBase() {
                       <div className="kb-doc-title-block">
                         <h3 className="kb-doc-title">{selectedDoc.name}</h3>
                         <div className="kb-doc-tags-row">
-                        <span className={`status-badge-lg ${selectedDoc.status?.toLowerCase()}`}>
-                          {selectedDoc.hasDraftChanges && selectedDoc.status === "Published" ? "Published · Draft changes" : selectedDoc.status}
-                        </span>
-                        <span className="scope-badge">
-                          {selectedDoc.scope}
-                        </span>
-                        {selectedDoc.status === "Draft" ? (
-                          selectedDoc.vectorIndexed !== false ? (
-                            <span className="vector-badge muted">
-                              <FiLayers size={12} /> Will be available in AI Search after publishing
-                            </span>
-                          ) : null
-                        ) : selectedDoc.status === "Archived" ? null : (
-                          selectedDoc.vectorIndexed !== false ? (
-                            <span className="vector-badge">
-                              <FiLayers size={12} /> Available in AI Search ({selectedDoc.chunks} sections)
-                            </span>
-                          ) : null
-                        )}
-                      </div>
-                      </div>
-
-                      {/* METADATA STRIP: UPDATED BY PERSON NAME + REMOVED VIEWS COUNTER */}
-                      <div className="kb-doc-meta-strip">
-                        <div className="meta-item kb-meta-updated">
-                          <FiUser size={13} />
-                          <span className="kb-meta-author">Updated by {selectedDoc.author || "Admin User"}</span>
-                          {(selectedDoc.updatedAt || selectedDoc.updated_at) && (
-                            <>
-                              <span className="kb-meta-sep" aria-hidden="true">•</span>
-                              <span className="kb-meta-time">{formatUpdatedAt(selectedDoc.updatedAt || selectedDoc.updated_at)}</span>
-                            </>
+                          <span className={`status-badge-lg ${selectedDoc.status?.toLowerCase()}`}>
+                            {selectedDoc.hasDraftChanges && selectedDoc.status === "Published" ? "Published · Draft changes" : selectedDoc.status}
+                          </span>
+                          <span className="scope-badge">
+                            {selectedDoc.scope}
+                          </span>
+                          {selectedDoc.status === "Draft" ? (
+                            selectedDoc.vectorIndexed !== false ? (
+                              <span className="vector-badge muted">
+                                <FiLayers size={12} /> Will be available in AI Search after publishing
+                              </span>
+                            ) : null
+                          ) : selectedDoc.status === "Archived" ? null : (
+                            selectedDoc.vectorIndexed !== false ? (
+                              <span className="vector-badge">
+                                <FiLayers size={12} /> Available in AI Search ({selectedDoc.chunks} sections)
+                              </span>
+                            ) : null
                           )}
                         </div>
-                        <div className="meta-item highlight">
-                          <FiCheckCircle size={13} />
-                          <span>Matched {selectedDoc.auditMatches} Audit Queries</span>
+                        <div className="kb-doc-meta-strip kb-doc-meta-strip-compact">
+                          <div className="kb-meta-updated-inline">
+                            <FiUser size={14} className="kb-meta-user-icon" />
+                            <span className="kb-meta-author">Updated by {selectedDoc.author || "—"}</span>
+                            {(selectedDoc.updatedAt || selectedDoc.updated_at) && (
+                              <>
+                                <span className="kb-meta-sep" aria-hidden="true">·</span>
+                                <span className="kb-meta-time">{formatUpdatedAt(selectedDoc.updatedAt || selectedDoc.updated_at)}</span>
+                              </>
+                            )}
+                          </div>
                         </div>
                       </div>
 
@@ -2832,31 +2930,138 @@ export default function KnowledgeBase() {
 
       {/* CHANGE SCOPE */}
       {changeScopeModal && (
-        <div className="kb-modal-overlay" onClick={() => setChangeScopeModal(null)}>
-          <div className="kb-modal-card kb-confirm-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="kb-modal-overlay" onClick={closeChangeScopeModal}>
+          <div
+            className="kb-modal-card kb-scope-modal"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label={changeScopeModal.kind === "folder" ? "Change Folder Scope" : "Change Scope"}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") { e.stopPropagation(); closeChangeScopeModal(); }
+              if (e.key === "Tab") {
+                const focusables = e.currentTarget.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+                const list = Array.from(focusables).filter((el) => !el.disabled && el.offsetParent !== null);
+                if (list.length === 0) return;
+                const first = list[0];
+                const last = list[list.length - 1];
+                if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+                else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+              }
+            }}
+          >
             <div className="kb-modal-header">
               <div className="kb-modal-title">
-                <span>Change scope</span>
+                <span>{changeScopeModal.kind === "folder" ? "Change Folder Scope" : "Change Scope"}</span>
               </div>
-              <button className="kb-modal-close" onClick={() => setChangeScopeModal(null)} aria-label="Close">
+              <button className="kb-modal-close" onClick={closeChangeScopeModal} aria-label="Close" autoFocus>
+                <FiX size={16} />
+              </button>
+            </div>
+            <div className="kb-modal-body kb-scope-modal-body">
+              <p className="kb-scope-supporting">Control who can access this content and whether it can be used in their AI Search results.</p>
+
+              <div className="kb-scope-selected">
+                <div className="kb-scope-selected-icon">
+                  {changeScopeModal.kind === "folder" ? <FiFolder size={16} /> : <FiFileText size={16} />}
+                </div>
+                <div className="kb-scope-selected-main">
+                  <div className="kb-scope-selected-name">{changeScopeModal.name}</div>
+                  <div className="kb-scope-selected-meta">
+                    {changeScopeModal.kind === "doc" && (
+                      <span className={`kb-scope-status-dot ${String(changeScopeModal.status || "draft").toLowerCase()}`} aria-hidden="true" />
+                    )}
+                    {changeScopeModal.kind === "doc" && <span className="kb-scope-status-text">{changeScopeModal.status}</span>}
+                    <span className="kb-scope-current">Current scope: <strong>{changeScopeModal.currentScope}</strong></span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="kb-scope-field">
+                <label className="kb-scope-label" htmlFor="kb-change-scope">New scope</label>
+                <div className="kb-scope-options">
+                  {getSupportedScopes().map((opt) => (
+                    <label key={opt.value} className={`kb-scope-option ${changeScopeModal.newScope === opt.value ? "selected" : ""}`}>
+                      <input
+                        type="radio"
+                        name="kb-scope-choice"
+                        value={opt.value}
+                        checked={changeScopeModal.newScope === opt.value}
+                        onChange={() => setChangeScopeModal((prev) => ({ ...prev, newScope: opt.value }))}
+                      />
+                      <span className="kb-scope-option-radio" aria-hidden="true" />
+                      <span className="kb-scope-option-text">
+                        <span className="kb-scope-option-title">{opt.value}</span>
+                        <span className="kb-scope-option-desc">{opt.description}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              {changeScopeModal.kind === "folder" && (
+                <div className="kb-scope-folder-apply">
+                  <label className="kb-scope-checkbox-label">
+                    <input
+                      type="checkbox"
+                      checked={!!changeScopeModal.applyToChildren}
+                      onChange={(e) => setChangeScopeModal((prev) => ({ ...prev, applyToChildren: e.target.checked }))}
+                    />
+                    <span>Apply this scope to all subfolders and documents</span>
+                  </label>
+                  <p className="kb-scope-helper">Existing content with a different scope will also be updated.</p>
+                  {changeScopeModal.applyToChildren && (
+                    <p className="kb-scope-affected">This change will affect {changeScopeModal.affectedDocs} documents and {changeScopeModal.affectedFolders} subfolders.</p>
+                  )}
+                </div>
+              )}
+
+              <div className="kb-scope-impact">
+                <p className="kb-scope-impact-text">Changing the scope controls who can view this content and which users can receive it through AI Search.</p>
+                {changeScopeModal.kind === "doc" && changeScopeModal.status === "Published" && changeScopeModal.vectorIndexed && (
+                  <p className="kb-scope-impact-note">AI Search access will be updated to match the new scope. Re-indexing may take a few moments.</p>
+                )}
+                {changeScopeModal.kind === "doc" && changeScopeModal.status === "Draft" && (
+                  <p className="kb-scope-impact-note">This scope will take effect when the document is published.</p>
+                )}
+                {changeScopeModal.kind === "folder" && changeScopeModal.applyToChildren && (
+                  <p className="kb-scope-impact-note">AI Search access for included published content will be updated to match the new scope.</p>
+                )}
+              </div>
+
+              <div className="kb-confirm-actions kb-scope-actions">
+                <button type="button" className="kb-editor-btn kb-editor-btn-cancel" onClick={closeChangeScopeModal}>Cancel</button>
+                <button
+                  type="button"
+                  className="kb-editor-btn kb-editor-btn-publish"
+                  onClick={requestScopeChange}
+                  disabled={!changeScopeModal.newScope || changeScopeModal.newScope === changeScopeModal.currentScope}
+                >
+                  Change scope
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* WIDER SCOPE CONFIRMATION */}
+      {changeScopeWiderConfirm && changeScopeModal && (
+        <div className="kb-modal-overlay" onClick={() => setChangeScopeWiderConfirm(false)}>
+          <div className="kb-modal-card kb-confirm-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Confirm scope change">
+            <div className="kb-modal-header">
+              <div className="kb-modal-title">
+                <span>Make this content available to a wider audience?</span>
+              </div>
+              <button className="kb-modal-close" onClick={() => setChangeScopeWiderConfirm(false)} aria-label="Close">
                 <FiX size={16} />
               </button>
             </div>
             <div className="kb-modal-body">
-              <label className="kb-move-label" htmlFor="kb-change-scope">Scope</label>
-              <select
-                id="kb-change-scope"
-                className="kb-editor-select kb-move-select"
-                value={changeScopeModal.scope}
-                onChange={(e) => setChangeScopeModal((prev) => ({ ...prev, scope: e.target.value }))}
-              >
-                <option value="Wayvida Internal">Wayvida Internal</option>
-                <option value="Public">Public</option>
-                <option value="Draft Only">Draft Only</option>
-              </select>
+              <p className="kb-confirm-text">Users within the selected scope may be able to view this content or receive it through AI Search.</p>
               <div className="kb-confirm-actions">
-                <button type="button" className="kb-editor-btn kb-editor-btn-cancel" onClick={() => setChangeScopeModal(null)}>Cancel</button>
-                <button type="button" className="kb-editor-btn kb-editor-btn-save-draft" onClick={applyChangeScope}>Save</button>
+                <button type="button" className="kb-editor-btn kb-editor-btn-cancel" onClick={() => setChangeScopeWiderConfirm(false)}>Go back</button>
+                <button type="button" className="kb-editor-btn kb-editor-btn-publish" onClick={() => { setChangeScopeWiderConfirm(false); performScopeChange(); }}>Confirm change</button>
               </div>
             </div>
           </div>
