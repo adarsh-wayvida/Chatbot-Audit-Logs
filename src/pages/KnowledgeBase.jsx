@@ -6,7 +6,10 @@ import {
   FiCheck, FiClock, FiLayers, FiTag, FiSend, FiX,
   FiMoreVertical, FiHelpCircle as FiFaq, FiGlobe, FiRotateCcw,
   FiCheckSquare, FiSquare, FiTrash2, FiSliders, FiBookmark, FiUser,
-  FiBold, FiItalic, FiUnderline, FiList as FiListIcon, FiLink, FiRotateCcw as FiUndo, FiRotateCw, FiInfo
+  FiBold, FiItalic, FiUnderline, FiList as FiListIcon, FiLink, FiRotateCcw as FiUndo, FiRotateCw, FiInfo,
+  FiArrowLeft,
+  FiImage,
+  FiType, FiMoreHorizontal, FiMinus, FiCode, FiMessageSquare, FiScissors, FiPaperclip, FiEdit3, FiDroplet
 } from "react-icons/fi";
 import "./KnowledgeBase.css";
 
@@ -438,7 +441,6 @@ const initialMockTree = [
 
 export default function KnowledgeBase() {
   const [itemCount] = useState(24);
-  const [contentTypeFilter, setContentTypeFilter] = useState("All Content Type");
   const [categoryFilter, setCategoryFilter] = useState("All folders");
   const [statusFilter, setStatusFilter] = useState("All Status");
   const [dateFilter, setDateFilter] = useState("Date");
@@ -520,6 +522,23 @@ export default function KnowledgeBase() {
   const addEditorRef = useRef(null);
   const addQaMenuRef = useRef(null);
 
+  // Full-viewport editor flow
+  const [editorSaveStatus, setEditorSaveStatus] = useState("idle"); // idle|dirty|saving|saved|failed
+  const [showEditorLeaveConfirm, setShowEditorLeaveConfirm] = useState(false);
+  const kbScrollRestoreRef = useRef(0);
+  const editorMode = isAdding ? "add" : (isEditing ? "edit" : null);
+
+  // Floating selection toolbar (rich text editor only)
+  const [floatingToolbar, setFloatingToolbar] = useState({ visible: false, top: 0, left: 0, mode: null });
+  const floatingToolbarRef = useRef(null);
+  const savedSelectionRef = useRef(null);
+
+  // Main toolbar UI state
+  const [mainToolbarOpen, setMainToolbarOpen] = useState(null); // 'heading'|'list'|'color'|'code'|'textformat'|'more'|null
+  const [mainToolbarMenuPos, setMainToolbarMenuPos] = useState({ top: 0, left: 0 });
+  const [toolbarTick, setToolbarTick] = useState(0);
+  const mainToolbarRef = useRef(null);
+
   // Notification Toast State
   const [toastMessage, setToastMessage] = useState("");
 
@@ -575,6 +594,110 @@ export default function KnowledgeBase() {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [changeScopeModal, changeScopeWiderConfirm]);
+
+  useEffect(() => {
+    const onBeforeUnload = (e) => {
+      const dirty = isAdding ? (addDirty || hasAddContent()) : (isEditing ? editDirty : false);
+      if (!(isAdding || isEditing) || !dirty) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [isAdding, isEditing, addDirty, editDirty, addTitle, addFaqPairs, addType]);
+
+  useEffect(() => {
+    const onPop = () => {
+      if (!(isAdding || isEditing)) return;
+      const dirty = isAdding ? (addDirty || hasAddContent()) : editDirty;
+      if (dirty) {
+        window.history.pushState({ kbEditor: true }, "", window.location.href);
+        setShowEditorLeaveConfirm(true);
+      } else {
+        if (isAdding) { setIsAdding(false); setAddDirty(false); setEditorSaveStatus("idle"); }
+        if (isEditing) { setIsEditing(false); setEditDirty(false); setEditorSaveStatus("idle"); }
+        restoreKbScroll();
+      }
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [isAdding, isEditing, addDirty, editDirty, addTitle, addFaqPairs, addType]);
+
+  useEffect(() => {
+    if (!editorMode) { setFloatingToolbar((p) => ({ ...p, visible: false })); setMainToolbarOpen(null); return; }
+    const onSelectionChange = () => {
+      const root = getActiveEditorEl();
+      const sel = window.getSelection();
+      if (!root || !sel || sel.rangeCount === 0 || sel.isCollapsed) {
+        setFloatingToolbar((p) => (p.visible ? { ...p, visible: false } : p));
+        return;
+      }
+      const range = sel.getRangeAt(0);
+      if (!root.contains(range.commonAncestorContainer)) {
+        setFloatingToolbar((p) => (p.visible ? { ...p, visible: false } : p));
+        return;
+      }
+      // Save selection for formatting commands.
+      savedSelectionRef.current = range.cloneRange();
+      // For Add editor, show floating toolbar immediately on valid selection.
+      if (isAdding && root === addEditorRef.current) {
+        const rect = range.getBoundingClientRect();
+        if (!rect || (rect.width === 0 && rect.height === 0)) return;
+        const toolbarW = 290; const toolbarH = 42;
+        let left = rect.left + (rect.width / 2) - (toolbarW / 2);
+        let top = rect.top - toolbarH - 10;
+        const minLeft = 8;
+        const maxLeft = window.innerWidth - toolbarW - 8;
+        left = Math.max(minLeft, Math.min(left, maxLeft));
+        if (top < 8) top = rect.bottom + 10;
+        if (top + toolbarH > window.innerHeight - 8) top = Math.max(8, window.innerHeight - toolbarH - 8);
+        setFloatingToolbar({ visible: true, top, left, mode: "add" });
+        return;
+      }
+      // Edit mode: keep existing lightweight active-state refresh.
+      setToolbarTick((t) => t + 1);
+    };
+    const onKeyDown = (e) => { if (e.key === "Escape") { setFloatingToolbar((p) => ({ ...p, visible: false })); setMainToolbarOpen(null); } };
+    const onReposition = () => {
+      const sel = window.getSelection();
+      const root = getActiveEditorEl();
+      if (root && sel && sel.rangeCount > 0 && !sel.isCollapsed && root.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+        const range = sel.getRangeAt(0);
+        const rect = range.getBoundingClientRect();
+        if (!rect || (rect.width === 0 && rect.height === 0)) return;
+        const toolbarW = 290; const toolbarH = 42;
+        let left = rect.left + (rect.width / 2) - (toolbarW / 2);
+        let top = rect.top - toolbarH - 10;
+        const minLeft = 8;
+        const maxLeft = window.innerWidth - toolbarW - 8;
+        left = Math.max(minLeft, Math.min(left, maxLeft));
+        if (top < 8) top = rect.bottom + 10;
+        if (top + toolbarH > window.innerHeight - 8) top = Math.max(8, window.innerHeight - toolbarH - 8);
+        setFloatingToolbar((p) => (p.visible ? { ...p, top, left, mode: isAdding ? "add" : "edit" } : p));
+      } else {
+        setFloatingToolbar((p) => (p.visible ? { ...p, visible: false } : p));
+      }
+    };
+    document.addEventListener("selectionchange", onSelectionChange);
+    document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("scroll", onReposition, true);
+    window.addEventListener("resize", onReposition);
+    return () => {
+      document.removeEventListener("selectionchange", onSelectionChange);
+      document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("scroll", onReposition, true);
+      window.removeEventListener("resize", onReposition);
+    };
+  }, [editorMode, isAdding, isEditing]);
+
+  useEffect(() => {
+    if (!mainToolbarOpen) return;
+    const onDown = (e) => {
+      if (mainToolbarRef.current && !mainToolbarRef.current.contains(e.target)) setMainToolbarOpen(null);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [mainToolbarOpen]);
 
   // Toggle folder open/close
   const toggleFolder = (folderId) => {
@@ -1130,20 +1253,41 @@ export default function KnowledgeBase() {
     return String(value);
   };
 
+  const captureKbScroll = () => {
+    const el = document.querySelector(".kb-panes-wrapper");
+    kbScrollRestoreRef.current = el ? el.scrollTop : 0;
+  };
+  const restoreKbScroll = () => {
+    setTimeout(() => {
+      const el = document.querySelector(".kb-panes-wrapper");
+      if (el) el.scrollTop = kbScrollRestoreRef.current || 0;
+    }, 0);
+  };
+
   const openEditScreen = (doc, e) => {
     if (e && e.stopPropagation) e.stopPropagation();
     if (!doc) return;
+    captureKbScroll();
     setSelectedDocId(doc.id);
     const isDraftCtx = doc.status === "Draft" || (doc.status === "Published" && doc.hasDraftChanges);
     setEditTitle((doc.status === "Published" && doc.hasDraftChanges && doc.draftName) ? doc.draftName : (doc.name || "Course Management & Curriculum Setup"));
     setEditVectorIndexed((doc.status === "Published" && doc.hasDraftChanges && doc.draftVectorIndexed !== undefined) ? doc.draftVectorIndexed !== false : (doc.vectorIndexed !== false));
-    // for draft context, this toggle is a post-publish preference; value is stored but not indexed until publish
+    setEditDirty(false);
+    setEditorSaveStatus("idle");
+    setShowEditorLeaveConfirm(false);
     setIsEditing(true);
+    setIsAdding(false);
     setActiveMenuId(null);
+    window.history.pushState({ kbEditor: true, mode: "edit", id: doc.id }, "", `/knowledge-base/${doc.id}/edit`);
   };
 
   const closeEditScreen = () => {
     setIsEditing(false);
+    setEditDirty(false);
+    setEditorSaveStatus("idle");
+    setShowEditorLeaveConfirm(false);
+    window.history.replaceState({}, "", "/knowledge-base");
+    restoreKbScroll();
   };
 
   const getUnapprovedFaqs = () => qaPairs.filter((p) => p.source === "ai" && (p.status === "ai_suggested" || p.status === "needs_approval"));
@@ -1225,17 +1369,21 @@ export default function KnowledgeBase() {
 
   const handleSaveDraft = () => {
     const unapproved = getUnapprovedFaqs();
-    if (unapproved.length > 0) { setPendingSaveAction("draft"); return; }
+    if (unapproved.length > 0) { setPendingSaveAction("draft"); setEditorSaveStatus("dirty"); return; }
+    setEditorSaveStatus("saving");
     applyDraftSave();
+    setEditorSaveStatus("saved");
     showToast("Draft saved.");
-    setIsEditing(false);
+    closeEditScreen();
   };
 
   const handleUpdatePublish = () => {
     const unapproved = getUnapprovedFaqs();
-    if (unapproved.length > 0) { setPendingSaveAction("publish"); return; }
+    if (unapproved.length > 0) { setPendingSaveAction("publish"); setEditorSaveStatus("dirty"); return; }
+    setEditorSaveStatus("saving");
     applyPublish();
-    setIsEditing(false);
+    setEditorSaveStatus("saved");
+    closeEditScreen();
   };
 
   const addQaPair = () => {
@@ -1331,9 +1479,57 @@ export default function KnowledgeBase() {
     if (e.altKey && e.key === "ArrowDown") { e.preventDefault(); moveQaPair(id, "down"); }
   };
 
+  const getActiveEditorEl = () => (isAdding ? addEditorRef.current : (isEditing ? editorRef.current : null));
+
+  const saveEditorSelection = () => {
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0) return;
+    const range = sel.getRangeAt(0);
+    const root = getActiveEditorEl();
+    if (!root || !root.contains(range.commonAncestorContainer)) return;
+    savedSelectionRef.current = range.cloneRange();
+  };
+
+  const restoreEditorSelection = () => {
+    const range = savedSelectionRef.current;
+    if (!range) return;
+    const sel = window.getSelection();
+    if (!sel) return;
+    sel.removeAllRanges();
+    sel.addRange(range);
+  };
+
+  const updateFloatingToolbar = () => {
+    const root = getActiveEditorEl();
+    if (!root) { setFloatingToolbar((p) => (p.visible ? { ...p, visible: false } : p)); return; }
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) { setFloatingToolbar((p) => (p.visible ? { ...p, visible: false } : p)); return; }
+    const range = sel.getRangeAt(0);
+    if (!root.contains(range.commonAncestorContainer)) { setFloatingToolbar((p) => (p.visible ? { ...p, visible: false } : p)); return; }
+    const rect = range.getBoundingClientRect();
+    if (!rect || (rect.width === 0 && rect.height === 0)) { setFloatingToolbar((p) => (p.visible ? { ...p, visible: false } : p)); return; }
+    const toolbarW = 290;
+    const toolbarH = 42;
+    let left = rect.left + (rect.width / 2) - (toolbarW / 2);
+    let top = rect.top - toolbarH - 10;
+    const minLeft = 8;
+    const maxLeft = window.innerWidth - toolbarW - 8;
+    left = Math.max(minLeft, Math.min(left, maxLeft));
+    if (top < 8) top = rect.bottom + 10;
+    if (top + toolbarH > window.innerHeight - 8) top = Math.max(8, window.innerHeight - toolbarH - 8);
+    saveEditorSelection();
+    setFloatingToolbar({ visible: true, top, left, mode: isAdding ? "add" : "edit" });
+  };
+
+  const hideFloatingToolbar = () => setFloatingToolbar((p) => p.visible ? { ...p, visible: false } : p);
+
   const execEditorCommand = (command, value = null) => {
+    restoreEditorSelection();
     document.execCommand(command, false, value);
     if (editorRef.current) editorRef.current.focus();
+    saveEditorSelection();
+    setToolbarTick((t) => t + 1);
+    setTimeout(updateFloatingToolbar, 0);
   };
 
   const handleHeadingChange = (value) => {
@@ -1445,10 +1641,10 @@ export default function KnowledgeBase() {
   };
 
   const resetAddForm = (type = "article", folderName = "Courses") => {
-    setAddType(type);
+    setAddType("article");
     setAddTitle("");
     setAddFolder(folderName);
-    setAddScope("Wayvida Internal");
+    setAddScope("Wayvida Internal"); // legacy internal default (hidden from UI)
     setAddVectorIndexed(true);
     setAddHeading("Normal text");
     setAddFaqPairs([{ id: `add-qa-${Date.now()}`, question: "", answer: "" }]);
@@ -1462,17 +1658,20 @@ export default function KnowledgeBase() {
 
   const openAddScreen = (type = "article", folderName = null) => {
     const resolvedFolder = folderName || getDefaultFolderForSelection();
-    resetAddForm(type, resolvedFolder);
+    captureKbScroll();
+    resetAddForm("article", resolvedFolder);
+    setEditorSaveStatus("idle");
+    setShowEditorLeaveConfirm(false);
     setIsAdding(true);
     setIsEditing(false);
     setActiveMenuId(null);
+    window.history.pushState({ kbEditor: true, mode: "add" }, "", "/knowledge-base/create");
   };
 
   const hasAddContent = () => {
     const titleFilled = addTitle.trim().length > 0;
     const articleText = addEditorRef.current ? addEditorRef.current.innerText.trim().length > 0 : false;
-    const faqFilled = addFaqPairs.some((p) => p.question.trim() || p.answer.trim());
-    return titleFilled || (addType === "article" ? articleText : false) || faqFilled;
+    return titleFilled || articleText;
   };
 
   const closeAddScreen = () => {
@@ -1480,24 +1679,35 @@ export default function KnowledgeBase() {
     setShowUnsavedConfirm(false);
     setAddIndexingState(null);
     setAddValidationError("");
+    setAddDirty(false);
+    setEditorSaveStatus("idle");
+    setShowEditorLeaveConfirm(false);
+    window.history.replaceState({}, "", "/knowledge-base");
+    restoreKbScroll();
+  };
+
+  const requestEditorLeave = () => {
+    const dirty = isAdding ? (addDirty || hasAddContent()) : (isEditing ? editDirty : false);
+    if (dirty) { setShowEditorLeaveConfirm(true); return; }
+    if (isAdding) closeAddScreen();
+    else closeEditScreen();
   };
 
   const handleAddCancel = () => {
-    if (addDirty || hasAddContent()) {
-      setShowUnsavedConfirm(true);
-      return;
-    }
-    closeAddScreen();
+    requestEditorLeave();
   };
 
   const confirmDiscardAdd = () => {
     setShowUnsavedConfirm(false);
-    closeAddScreen();
+    setShowEditorLeaveConfirm(false);
+    if (isAdding) closeAddScreen();
+    else if (isEditing) closeEditScreen();
   };
 
   const markAddDirty = () => {
     if (!addDirty) setAddDirty(true);
     if (addValidationError) setAddValidationError("");
+    setEditorSaveStatus("dirty");
   };
 
   const handleAddHeadingChange = (value) => {
@@ -1509,9 +1719,176 @@ export default function KnowledgeBase() {
   };
 
   const execAddEditorCommand = (command, value = null) => {
+    const root = addEditorRef.current;
+    if (root) {
+      restoreEditorSelection();
+      if (!window.getSelection()?.rangeCount || !root.contains(window.getSelection().anchorNode)) {
+        root.focus();
+      }
+    }
     document.execCommand(command, false, value);
-    if (addEditorRef.current) addEditorRef.current.focus();
+    if (root) {
+      root.focus();
+      saveEditorSelection();
+    }
     markAddDirty();
+  };
+
+  const execCmd = (mode, command, value = null) => (mode === "add" ? execAddEditorCommand : execEditorCommand)(command, value);
+  const queryCmd = (cmd) => { try { return !!document.queryCommandState(cmd); } catch { return false; } };
+  const queryCmdValue = (cmd) => { try { return String(document.queryCommandValue(cmd) || ""); } catch { return ""; } };
+
+  const renderMainToolbar = (mode) => {
+    const isAdd = mode === "add";
+    const activeHeading = isAdd ? addHeading : editHeading;
+    const setHeading = isAdd ? handleAddHeadingChange : handleHeadingChange;
+    const run = (cmd, val = null) => execCmd(mode, cmd, val);
+    const canQuery = typeof document !== "undefined";
+    const isActive = (cmd) => canQuery && queryCmd(cmd);
+    const blockVal = canQuery ? queryCmdValue("formatBlock").toLowerCase().replace(/[<>]/g, "") : "";
+    const isBlockquote = blockVal === "blockquote";
+    const isCodeBlock = blockVal === "pre";
+    const btn = (key, title, icon, onClick, active = false, disabled = false, extraClass = "") => (
+      <button
+        key={key}
+        type="button"
+        className={`kb-mt-btn ${active ? "active" : ""} ${disabled ? "disabled" : ""} ${extraClass}`.trim()}
+        title={title}
+        aria-label={title}
+        aria-pressed={active}
+        disabled={disabled}
+        onMouseDown={(e) => { e.preventDefault(); if (disabled) return; onClick(e); }}
+      >
+        {icon}
+      </button>
+    );
+    const sep = (key) => <span key={key} className="kb-mt-sep" aria-hidden="true" />;
+    const caret = <FiChevronDown size={12} className="kb-mt-caret" />;
+    const closeMenus = () => setMainToolbarOpen(null);
+    const toggleMenu = (name, e) => {
+      saveEditorSelection();
+      if (mainToolbarOpen === name) { setMainToolbarOpen(null); return; }
+      const r = e?.currentTarget?.getBoundingClientRect();
+      if (r) setMainToolbarMenuPos({ top: r.bottom + 6, left: Math.min(r.left, window.innerWidth - 260) });
+      setMainToolbarOpen(name);
+    };
+
+    const colors = ["#1A3353", "#045C99", "#0F766E", "#B45309", "#B91C1C", "#334155", "#000000"];
+    const highlights = ["#FEF08A", "#BFDBFE", "#BBF7D0", "#FDE68A", "#FBCFE8", "#E2E8F0", "transparent"];
+    const menuStyle = { top: mainToolbarMenuPos.top, left: mainToolbarMenuPos.left };
+
+    return (
+      <div className="kb-mt" ref={mainToolbarRef} data-toolbar-mode={mode} onMouseDown={() => saveEditorSelection()}>
+        {btn("undo", "Undo", <FiUndo size={16} />, () => run("undo"))}
+        {btn("redo", "Redo", <FiRotateCw size={16} />, () => run("redo"))}
+        {sep("s1")}
+        {btn("bold", "Bold", <FiBold size={16} />, () => run("bold"), isActive("bold"))}
+        {btn("italic", "Italic", <FiItalic size={16} />, () => run("italic"), isActive("italic"))}
+        {btn("underline", "Underline", <FiUnderline size={16} />, () => run("underline"), isActive("underline"))}
+        {btn("strike", "Strikethrough", <span className="kb-mt-strike">S</span>, () => run("strikeThrough"), isActive("strikeThrough"))}
+
+        <div className="kb-mt-dd-wrap">
+          <button type="button" className={`kb-mt-btn kb-mt-btn-wide ${mainToolbarOpen === "textformat" ? "active" : ""}`} title="Text format" aria-label="Text format" aria-haspopup="menu" aria-expanded={mainToolbarOpen === "textformat"} onMouseDown={(e) => { e.preventDefault(); toggleMenu("textformat", e); }}>
+            <FiType size={16} />
+            {caret}
+          </button>
+          {mainToolbarOpen === "textformat" && (
+            <div className="kb-mt-menu" role="menu" style={menuStyle}>
+              <button type="button" className="kb-mt-menu-item" onMouseDown={(e) => { e.preventDefault(); run("removeFormat"); run("unlink"); closeMenus(); }}>Clear formatting</button>
+              <button type="button" className="kb-mt-menu-item" onMouseDown={(e) => { e.preventDefault(); run("formatBlock", "P"); closeMenus(); }}>Normal paragraph</button>
+            </div>
+          )}
+        </div>
+
+        {sep("s2")}
+
+        <div className="kb-mt-dd-wrap">
+          <button type="button" className={`kb-mt-btn kb-mt-btn-label ${mainToolbarOpen === "heading" ? "active" : ""}`} title="Heading style" aria-label="Heading style" aria-haspopup="menu" aria-expanded={mainToolbarOpen === "heading"} onMouseDown={(e) => { e.preventDefault(); toggleMenu("heading", e); }}>
+            <span className="kb-mt-label">{activeHeading === "Normal text" ? "Normal" : activeHeading.replace("Heading ", "H")}</span>
+            {caret}
+          </button>
+          {mainToolbarOpen === "heading" && (
+            <div className="kb-mt-menu" role="menu" style={menuStyle}>
+              {["Normal text", "Heading 1", "Heading 2", "Heading 3"].map((h) => (
+                <button key={h} type="button" className={`kb-mt-menu-item ${activeHeading === h ? "selected" : ""}`} onMouseDown={(e) => { e.preventDefault(); setHeading(h); closeMenus(); }}>{h}</button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="kb-mt-dd-wrap">
+          <button type="button" className={`kb-mt-btn kb-mt-btn-label ${mainToolbarOpen === "list" ? "active" : ""}`} title="Lists" aria-label="Lists" aria-haspopup="menu" aria-expanded={mainToolbarOpen === "list"} onMouseDown={(e) => { e.preventDefault(); toggleMenu("list", e); }}>
+            <FiListIcon size={16} />
+            {caret}
+          </button>
+          {mainToolbarOpen === "list" && (
+            <div className="kb-mt-menu" role="menu" style={menuStyle}>
+              <button type="button" className={`kb-mt-menu-item ${isActive("insertUnorderedList") ? "selected" : ""}`} onMouseDown={(e) => { e.preventDefault(); run("insertUnorderedList"); closeMenus(); }}>Bulleted list</button>
+              <button type="button" className={`kb-mt-menu-item ${isActive("insertOrderedList") ? "selected" : ""}`} onMouseDown={(e) => { e.preventDefault(); run("insertOrderedList"); closeMenus(); }}>Numbered list</button>
+            </div>
+          )}
+        </div>
+
+        <div className="kb-mt-dd-wrap">
+          <button type="button" className={`kb-mt-btn kb-mt-btn-wide ${mainToolbarOpen === "color" ? "active" : ""}`} title="Text color and highlight" aria-label="Text color and highlight" aria-haspopup="menu" aria-expanded={mainToolbarOpen === "color"} onMouseDown={(e) => { e.preventDefault(); toggleMenu("color", e); }}>
+            <span className="kb-mt-color-icon">A</span>
+            {caret}
+          </button>
+          {mainToolbarOpen === "color" && (
+            <div className="kb-mt-menu kb-mt-menu-color" role="menu" style={menuStyle}>
+              <div className="kb-mt-menu-section">Text color</div>
+              <div className="kb-mt-swatches">
+                {colors.map((color) => (
+                  <button key={color} type="button" className="kb-mt-swatch" title={`Text color ${color}`} aria-label={`Text color ${color}`} style={{ background: color }} onMouseDown={(e) => { e.preventDefault(); run("foreColor", color); closeMenus(); }} />
+                ))}
+              </div>
+              <div className="kb-mt-menu-section">Highlight</div>
+              <div className="kb-mt-swatches">
+                {highlights.map((color, i) => (
+                  <button key={`${color}-${i}`} type="button" className={`kb-mt-swatch kb-mt-swatch-light ${color === "transparent" ? "kb-mt-swatch-none" : ""}`} title={color === "transparent" ? "Remove highlight" : `Highlight ${color}`} aria-label={color === "transparent" ? "Remove highlight" : `Highlight ${color}`} style={{ background: color === "transparent" ? "#FFFFFF" : color }} onMouseDown={(e) => { e.preventDefault(); run("hiliteColor", color === "transparent" ? "transparent" : color); if (color === "transparent") run("removeFormat"); closeMenus(); }} />
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {btn("link", "Insert link", <FiLink size={16} />, () => { saveEditorSelection(); const url = window.prompt("Enter URL", "https://"); if (url) run("createLink", url); else restoreEditorSelection(); })}
+
+        {btn("blockquote", "Blockquote", <span className="kb-mt-quote">"</span>, () => run("formatBlock", isBlockquote ? "P" : "BLOCKQUOTE"), isBlockquote)}
+
+        <div className="kb-mt-dd-wrap">
+          <button type="button" className={`kb-mt-btn kb-mt-btn-wide ${mainToolbarOpen === "code" ? "active" : ""} ${isCodeBlock ? "active" : ""}`} title="Code" aria-label="Code" aria-haspopup="menu" aria-expanded={mainToolbarOpen === "code"} onMouseDown={(e) => { e.preventDefault(); toggleMenu("code", e); }}>
+            <FiCode size={16} />
+            {caret}
+          </button>
+          {mainToolbarOpen === "code" && (
+            <div className="kb-mt-menu" role="menu" style={menuStyle}>
+              <button type="button" className={`kb-mt-menu-item ${isCodeBlock ? "selected" : ""}`} onMouseDown={(e) => { e.preventDefault(); run("formatBlock", isCodeBlock ? "P" : "PRE"); closeMenus(); }}>Code block</button>
+            </div>
+          )}
+        </div>
+
+        {sep("s3")}
+
+        {btn("image", "Insert image", <FiImage size={16} />, () => { saveEditorSelection(); const url = window.prompt("Enter image URL", "https://"); if (url) run("insertImage", url); else restoreEditorSelection(); })}
+
+        <div className="kb-mt-dd-wrap">
+          <button type="button" className={`kb-mt-btn ${mainToolbarOpen === "more" ? "active" : ""}`} title="More options" aria-label="More options" aria-haspopup="menu" aria-expanded={mainToolbarOpen === "more"} onMouseDown={(e) => { e.preventDefault(); toggleMenu("more", e); }}>
+            <FiMoreHorizontal size={17} />
+          </button>
+          {mainToolbarOpen === "more" && (
+            <div className="kb-mt-menu kb-mt-menu-right" role="menu" style={{ top: mainToolbarMenuPos.top, left: Math.max(8, mainToolbarMenuPos.left - 140) }}>
+              <button type="button" className="kb-mt-menu-item disabled" disabled title="Coming soon" aria-label="AI writing action (Coming soon)" onMouseDown={(e) => e.preventDefault()}><FiEdit3 size={14} /><span>AI writing</span><span className="kb-mt-soon">Coming soon</span></button>
+              <button type="button" className="kb-mt-menu-item disabled" disabled title="Coming soon" aria-label="Comment (Coming soon)" onMouseDown={(e) => e.preventDefault()}><FiMessageSquare size={14} /><span>Comment</span><span className="kb-mt-soon">Coming soon</span></button>
+              <button type="button" className="kb-mt-menu-item disabled" disabled title="Coming soon" aria-label="Editing tools (Coming soon)" onMouseDown={(e) => e.preventDefault()}><FiScissors size={14} /><span>Editing tools</span><span className="kb-mt-soon">Coming soon</span></button>
+              <button type="button" className="kb-mt-menu-item disabled" disabled title="Coming soon" aria-label="Attachment (Coming soon)" onMouseDown={(e) => e.preventDefault()}><FiPaperclip size={14} /><span>Attachment</span><span className="kb-mt-soon">Coming soon</span></button>
+              <button type="button" className="kb-mt-menu-item disabled" disabled title="Coming soon" aria-label="Table (Coming soon)" onMouseDown={(e) => e.preventDefault()}><FiGrid size={14} /><span>Table</span><span className="kb-mt-soon">Coming soon</span></button>
+              <button type="button" className="kb-mt-menu-item disabled" disabled title="Coming soon" aria-label="Checklist (Coming soon)" onMouseDown={(e) => e.preventDefault()}><FiCheckSquare size={14} /><span>Checklist</span><span className="kb-mt-soon">Coming soon</span></button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
   };
 
   const updateAddFaqPair = (id, field, value) => {
@@ -1549,47 +1926,35 @@ export default function KnowledgeBase() {
   };
 
   const validateAddForm = (publish) => {
-    if (addType === "article") {
-      if (!addTitle.trim()) return "Content title is required.";
-      if (!addFolder) return "Folder is required.";
-      if (!addScope) return "Scope is required.";
-      if (publish) {
-        const text = addEditorRef.current ? addEditorRef.current.innerText.trim() : "";
-        if (!text) return "Please add content before publishing.";
-      }
-      return "";
-    }
-    // faq
+    if (!addTitle.trim()) return "Content title is required.";
     if (!addFolder) return "Folder is required.";
-    if (!addScope) return "Scope is required.";
-    const hasAny = addFaqPairs.some((p) => p.question.trim() && p.answer.trim());
-    if (!hasAny) return publish ? "Add at least one complete Q&A pair before publishing." : "Add at least one Q&A pair before saving.";
+    if (publish) {
+      const text = addEditorRef.current ? addEditorRef.current.innerText.trim() : "";
+      if (!text) return "Please add content before publishing.";
+    }
     return "";
   };
 
   const buildNewDoc = (status) => {
     const now = new Date();
     const stamp = formatUpdatedAt(now.toISOString());
-    const isFaq = addType === "faq";
-    const name = isFaq ? (addFaqPairs.find((p) => p.question.trim())?.question.trim().slice(0, 60) || "New FAQ") : addTitle.trim();
+    const name = addTitle.trim();
     return {
       id: `doc-${Date.now()}`,
       name,
       type: "doc",
       status,
-      scope: addScope,
+      scope: addScope || "Wayvida Internal", // legacy default
       category: addFolder,
       updatedAt: stamp,
       author: "Sajan Kumar",
-      chunks: isFaq ? addFaqPairs.filter((p) => p.question.trim() && p.answer.trim()).length : 1,
+      chunks: 1,
       auditMatches: 0,
       vectorIndexed: addVectorIndexed,
       versions: [
         { version: "v1.0 (Current)", date: stamp, author: "Sajan Kumar", changes: status === "Published" ? "Published new content" : "Saved as draft", isPinned: false }
       ],
-      content: isFaq
-        ? addFaqPairs.filter((p) => p.question.trim() && p.answer.trim()).map((p) => `#### Q: ${p.question.trim()}\n${p.answer.trim()}`).join("\n\n")
-        : (addEditorRef.current ? addEditorRef.current.innerText.trim() : "")
+      content: addEditorRef.current ? addEditorRef.current.innerText.trim() : ""
     };
   };
 
@@ -1610,10 +1975,12 @@ export default function KnowledgeBase() {
   const handleSaveDraftAdd = () => {
     if (addIndexingState === "indexing") return;
     const err = validateAddForm(false);
-    if (err) { setAddValidationError(err); return; }
+    if (err) { setAddValidationError(err); setEditorSaveStatus("failed"); return; }
+    setEditorSaveStatus("saving");
     const doc = buildNewDoc("Draft");
     insertDocIntoFolder(doc, addFolder);
     setSelectedDocId(doc.id);
+    setEditorSaveStatus("saved");
     closeAddScreen();
     showToast("Draft created.");
   };
@@ -1621,7 +1988,8 @@ export default function KnowledgeBase() {
   const handleCreatePublishAdd = () => {
     if (addIndexingState === "indexing") return;
     const err = validateAddForm(true);
-    if (err) { setAddValidationError(err); return; }
+    if (err) { setAddValidationError(err); setEditorSaveStatus("failed"); return; }
+    setEditorSaveStatus("saving");
     const doc = buildNewDoc("Published");
     insertDocIntoFolder(doc, addFolder);
     setSelectedDocId(doc.id);
@@ -1642,7 +2010,7 @@ export default function KnowledgeBase() {
   };
 
   return (
-    <div className="knowledge-base-page">
+    <div className={`knowledge-base-page ${editorMode ? "kb-editor-mode" : ""}`}>
       {/* TOAST NOTIFICATION */}
       {toastMessage && (
         <div className="kb-toast-notification">
@@ -1651,6 +2019,8 @@ export default function KnowledgeBase() {
         </div>
       )}
 
+      {!editorMode && (
+      <>
       {/* HEADER SECTION MATCHING CHATBOT AUDIT LOG HEADER EXACTLY */}
       <div className="audit-top-header-row">
         <div className="kb-header-left-group">
@@ -1681,17 +2051,6 @@ export default function KnowledgeBase() {
               )}
             </div>
 
-            {/* CONTENT TYPE FILTER (REMOVED Video Scripts AND PDF Guides) */}
-            <CustomDropdownPill
-              label="All Content Type"
-              selectedValue={contentTypeFilter}
-              onChange={setContentTypeFilter}
-              options={[
-                { label: "All Content Type", value: "All Content Type" },
-                { label: "Articles & Documents", value: "Articles & Documents" },
-                { label: "FAQs & QA Pairs", value: "FAQs & QA Pairs" }
-              ]}
-            />
 
             {/* RENAMED 'All Category' TO 'All folders' */}
             <CustomDropdownPill
@@ -1760,9 +2119,6 @@ export default function KnowledgeBase() {
             <button className="bulk-btn" onClick={() => showToast("Selected items set to draft!")}>
               Bulk Un-Publish
             </button>
-            <button className="bulk-btn" onClick={() => showToast("Scope updated for selected items!")}>
-              Change Scope
-            </button>
             <button className="bulk-btn danger" onClick={() => { setSelectedIds([]); showToast("Selected items deleted."); }}>
               <FiTrash2 size={13} /> Delete
             </button>
@@ -1772,6 +2128,8 @@ export default function KnowledgeBase() {
           </div>
         </div>
       )}
+      </>
+      )}
 
       {/* CONTENT AREA CONTAINER */}
       <div className="kb-content-card">
@@ -1780,7 +2138,9 @@ export default function KnowledgeBase() {
 
 
           {/* TWO-PANE BODY */}
-          <div className="kb-panes-wrapper">
+          <div className={`kb-panes-wrapper ${editorMode ? "editor-fullscreen" : ""}`}>
+            {!editorMode && (
+            <>
             {/* LEFT PANE: FOLDERS AND FILES TREE */}
             <div className="kb-left-tree-pane">
               <div className="kb-pane-header">
@@ -1837,10 +2197,6 @@ export default function KnowledgeBase() {
                                   <FiPlus size={14} />
                                   <span>Add Document</span>
                                 </div>
-                                <div className="popover-item" onClick={() => { setActiveMenuId(null); openAddScreen("faq", item.name); }}>
-                                  <FiPlus size={14} />
-                                  <span>Add FAQ Pair</span>
-                                </div>
                                 <div className="popover-item" onClick={() => { setActiveMenuId(null); showToast("Opened Add Sub-folder modal"); }}>
                                   <FiPlus size={14} />
                                   <span>Add Sub-folder</span>
@@ -1850,9 +2206,6 @@ export default function KnowledgeBase() {
 
                                 <div className="popover-item" onClick={() => { setActiveMenuId(null); showToast("Rename folder trigger"); }}>
                                   <span>Edit Name</span>
-                                </div>
-                                <div className="popover-item" onClick={(e) => { openChangeScopeModal(item, e.currentTarget); }}>
-                                  <span>Change Scope</span>
                                 </div>
 
                                 <div className="popover-item toggle-row" onClick={(e) => toggleVectorIndexing(item.id, e)} title="Allow the AI chatbot to find and use this content when answering questions.">
@@ -1919,9 +2272,6 @@ export default function KnowledgeBase() {
                                         <div className="popover-item" onClick={() => { setActiveMenuId(null); showToast("Simulating AI chatbot response..."); }}>
                                           <span>Test with Chatbot</span>
                                         </div>
-                                        <div className="popover-item" onClick={(e) => { e.stopPropagation(); setActiveMenuId(null); handleGenerateFaqsRequest(child); }}>
-                                          <span>Generate FAQs with AI</span>
-                                        </div>
                                         <div className="popover-item" onClick={(e) => handleOpenVersionHistory(child, e)}>
                                           <span>Version History</span>
                                         </div>
@@ -1930,9 +2280,6 @@ export default function KnowledgeBase() {
 
                                         <div className="popover-item" onClick={(e) => togglePublishStatus(child.id, e)}>
                                           <span>{child.status === "Published" ? "Un-Publish" : "Publish Document"}</span>
-                                        </div>
-                                        <div className="popover-item" onClick={(e) => { openChangeScopeModal(child, e.currentTarget); }}>
-                                          <span>Change Scope</span>
                                         </div>
 
                                         <div
@@ -2003,9 +2350,6 @@ export default function KnowledgeBase() {
                               <div className="popover-item" onClick={() => { setActiveMenuId(null); showToast("Simulating AI chatbot response..."); }}>
                                 <span>Test with Chatbot</span>
                               </div>
-                              <div className="popover-item" onClick={(e) => { e.stopPropagation(); setActiveMenuId(null); handleGenerateFaqsRequest(item); }}>
-                                <span>Generate FAQs with AI</span>
-                              </div>
                               <div className="popover-item" onClick={(e) => handleOpenVersionHistory(item, e)}>
                                 <span>Version History</span>
                               </div>
@@ -2014,9 +2358,6 @@ export default function KnowledgeBase() {
 
                               <div className="popover-item" onClick={(e) => togglePublishStatus(item.id, e)}>
                                 <span>{item.status === "Published" ? "Un-Publish" : "Publish Document"}</span>
-                              </div>
-                              <div className="popover-item" onClick={(e) => { openChangeScopeModal(item, e.currentTarget); }}>
-                                <span>Change Scope</span>
                               </div>
 
                               <div
@@ -2039,23 +2380,45 @@ export default function KnowledgeBase() {
                 })}
               </div>
             </div>
+            </>
+            )}
 
             {/* RIGHT PANE: PREVIEW / EDIT / ADD CONTENT */}
-            <div className="kb-right-preview-pane">
+            <div className={`kb-right-preview-pane ${editorMode ? "editor-fullscreen-pane" : ""}`}>
               {isAdding ? (
                 <>
-                  <div className="kb-pane-header kb-editor-pane-header">
-                    <span>ADD CONTENT</span>
-                    <div className="kb-editor-header-actions">
-                      <button type="button" className="kb-editor-btn kb-editor-btn-cancel" onClick={handleAddCancel} disabled={addIndexingState === "indexing"}>
-                        Cancel
+                  <div className="kb-editor-sticky-header">
+                    <div className="kb-editor-sticky-left">
+                      <button type="button" className="kb-editor-back-btn" onClick={handleAddCancel} aria-label="Back to Knowledge Base">
+                        <FiArrowLeft size={18} />
                       </button>
-                      <button type="button" className="kb-editor-btn kb-editor-btn-save-draft" onClick={handleSaveDraftAdd} disabled={addIndexingState === "indexing"}>
-                        Save draft
-                      </button>
-                      <button type="button" className="kb-editor-btn kb-editor-btn-publish" onClick={handleCreatePublishAdd} disabled={addIndexingState === "indexing"}>
-                        {addIndexingState === "indexing" ? "Publishing..." : "Create & Publish"}
-                      </button>
+                      <div className="kb-editor-sticky-title-wrap">
+                        <div className="kb-editor-sticky-title-row">
+                          <h2 className="kb-editor-sticky-title">Create Content</h2>
+                          <span className="kb-editor-status-pill draft">Draft</span>
+                        </div>
+                        <div className="kb-editor-sticky-meta">
+                          <span>{addFolder}</span>
+                          <span className="kb-editor-sticky-meta-sep" aria-hidden="true">·</span>
+                          <span>Article / Document</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="kb-editor-sticky-right">
+                      <span className={`kb-editor-save-status ${editorSaveStatus}`} aria-live="polite">
+                        {addIndexingState === "indexing" ? "Saving…" : editorSaveStatus === "dirty" ? "Unsaved changes" : editorSaveStatus === "saving" ? "Saving…" : editorSaveStatus === "saved" ? "Draft saved" : editorSaveStatus === "failed" ? "Save failed — Try again" : ""}
+                      </span>
+                      <div className="kb-editor-header-actions">
+                        <button type="button" className="kb-editor-btn kb-editor-btn-cancel" onClick={handleAddCancel} disabled={addIndexingState === "indexing"}>
+                          Cancel
+                        </button>
+                        <button type="button" className="kb-editor-btn kb-editor-btn-save-draft" onClick={() => { setEditorSaveStatus("saving"); handleSaveDraftAdd(); }} disabled={addIndexingState === "indexing"}>
+                          Save as draft
+                        </button>
+                        <button type="button" className="kb-editor-btn kb-editor-btn-publish" onClick={handleCreatePublishAdd} disabled={addIndexingState === "indexing"}>
+                          {addIndexingState === "indexing" ? "Publishing..." : "Create & Publish"}
+                        </button>
+                      </div>
                     </div>
                   </div>
 
@@ -2084,240 +2447,110 @@ export default function KnowledgeBase() {
                       </div>
                     )}
 
-                    <div className="kb-add-type-section">
-                      <p className="kb-add-section-label">What would you like to add?</p>
-                      <div className="kb-add-type-cards">
-                        <button
-                          type="button"
-                          className={`kb-add-type-card ${addType === "article" ? "active" : ""}`}
-                          onClick={() => { setAddType("article"); markAddDirty(); }}
-                          aria-pressed={addType === "article"}
-                        >
-                          <span className="kb-add-type-card-top">
-                            <span className={`kb-add-type-radio ${addType === "article" ? "checked" : ""}`} aria-hidden="true">
-                              {addType === "article" && <span className="kb-add-type-radio-dot" />}
-                            </span>
-                            <FiFileText size={16} className="kb-add-type-icon" />
-                            <span className="kb-add-type-title">Article or Document</span>
-                          </span>
-                          <span className="kb-add-type-desc">Create structured knowledge content, guides or documentation.</span>
-                        </button>
+                    <div className="kb-add-form">
+                      <label className="kb-editor-field">
+                        <span className="kb-editor-field-label">Content title <span className="kb-required">*</span></span>
+                        <input
+                          type="text"
+                          className="kb-editor-input"
+                          value={addTitle}
+                          onChange={(e) => { setAddTitle(e.target.value); markAddDirty(); }}
+                          placeholder="Enter content title"
+                        />
+                      </label>
 
-                        <button
-                          type="button"
-                          className={`kb-add-type-card ${addType === "faq" ? "active" : ""}`}
-                          onClick={() => { setAddType("faq"); markAddDirty(); }}
-                          aria-pressed={addType === "faq"}
-                        >
-                          <span className="kb-add-type-card-top">
-                            <span className={`kb-add-type-radio ${addType === "faq" ? "checked" : ""}`} aria-hidden="true">
-                              {addType === "faq" && <span className="kb-add-type-radio-dot" />}
+                      <div className="kb-add-form-row">
+                        <label className="kb-editor-field">
+                          <span className="kb-editor-field-label">Folder <span className="kb-required">*</span></span>
+                          <select className="kb-editor-input kb-add-select" value={addFolder} onChange={(e) => { setAddFolder(e.target.value); markAddDirty(); }}>
+                            {getFolderOptions().map((f) => <option key={f} value={f}>{f}</option>)}
+                          </select>
+                        </label>
+                        <div className="kb-editor-field kb-add-toggle-field" title="Allow the AI chatbot to find and use this content when answering questions.">
+                          <span className="kb-editor-field-label">Include in AI Search</span>
+                          <div className="kb-add-inline-toggle">
+                            <button
+                              type="button"
+                              className={`kb-editor-toggle ${addVectorIndexed ? "on" : ""}`}
+                              onClick={() => {
+                                if (addVectorIndexed) { setRemoveFromAiSearchConfirm({ source: "add" }); return; }
+                                setAddVectorIndexed(true);
+                                markAddDirty();
+                              }}
+                              aria-pressed={addVectorIndexed}
+                              aria-label="Include in AI Search"
+                            >
+                              <span className="kb-editor-toggle-handle" />
+                            </button>
+                            <span className={`kb-editor-toggle-text ${addVectorIndexed ? "on" : ""}`}>
+                              {addVectorIndexed ? "Included" : "Not included"}
                             </span>
-                            <FiHelpCircle size={16} className="kb-add-type-icon" />
-                            <span className="kb-add-type-title">FAQ or Q&amp;A Pair</span>
-                          </span>
-                          <span className="kb-add-type-desc">Add questions and answers the AI chatbot can use when responding.</span>
-                        </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="kb-editor-surface">
+                        {renderMainToolbar("add")}
+                        <div
+                          ref={addEditorRef}
+                          className="kb-editor-contenteditable kb-add-contenteditable"
+                          contentEditable
+                          suppressContentEditableWarning
+                          spellCheck={false}
+                          data-placeholder="Start writing your content here..."
+                          onInput={markAddDirty}
+                        />
                       </div>
                     </div>
-
-                    {addType === "article" ? (
-                      <div className="kb-add-form">
-                        <label className="kb-editor-field">
-                          <span className="kb-editor-field-label">Content title <span className="kb-required">*</span></span>
-                          <input
-                            type="text"
-                            className="kb-editor-input"
-                            value={addTitle}
-                            onChange={(e) => { setAddTitle(e.target.value); markAddDirty(); }}
-                            placeholder="Enter content title"
-                          />
-                        </label>
-
-                        <div className="kb-add-form-row">
-                          <label className="kb-editor-field">
-                            <span className="kb-editor-field-label">Folder <span className="kb-required">*</span></span>
-                            <select className="kb-editor-input kb-add-select" value={addFolder} onChange={(e) => { setAddFolder(e.target.value); markAddDirty(); }}>
-                              {getFolderOptions().map((f) => <option key={f} value={f}>{f}</option>)}
-                            </select>
-                          </label>
-                          <label className="kb-editor-field">
-                            <span className="kb-editor-field-label">Scope <span className="kb-required">*</span></span>
-                            <select className="kb-editor-input kb-add-select" value={addScope} onChange={(e) => { setAddScope(e.target.value); markAddDirty(); }}>
-                              <option value="Wayvida Internal">Wayvida Internal</option>
-                              <option value="Public Help Docs">Public Help Docs</option>
-                              <option value="Student Facing">Student Facing</option>
-                            </select>
-                          </label>
-                          <div className="kb-editor-field kb-add-toggle-field" title="Allow the AI chatbot to find and use this content when answering questions.">
-                            <span className="kb-editor-field-label">Include in AI Search</span>
-                            <div className="kb-add-inline-toggle">
-                              <button
-                                type="button"
-                                className={`kb-editor-toggle ${addVectorIndexed ? "on" : ""}`}
-                                onClick={() => {
-                                  if (addVectorIndexed) { setRemoveFromAiSearchConfirm({ source: "add" }); return; }
-                                  setAddVectorIndexed(true);
-                                  markAddDirty();
-                                }}
-                                aria-pressed={addVectorIndexed}
-                                aria-label="Include in AI Search"
-                              >
-                                <span className="kb-editor-toggle-handle" />
-                              </button>
-                              <span className={`kb-editor-toggle-text ${addVectorIndexed ? "on" : ""}`}>
-                                {addVectorIndexed ? "Included" : "Not included"}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="kb-editor-surface">
-                          <div className="kb-editor-toolbar">
-                            <select
-                              className="kb-editor-heading-select"
-                              value={addHeading}
-                              onChange={(e) => handleAddHeadingChange(e.target.value)}
-                              aria-label="Heading style"
-                            >
-                              <option value="Normal text">Normal text</option>
-                              <option value="Heading 1">Heading 1</option>
-                              <option value="Heading 2">Heading 2</option>
-                              <option value="Heading 3">Heading 3</option>
-                            </select>
-                            <div className="kb-editor-toolbar-divider" />
-                            <button type="button" className="kb-editor-tool-btn" title="Bold" onMouseDown={(e) => { e.preventDefault(); execAddEditorCommand("bold"); }}><FiBold size={15} /></button>
-                            <button type="button" className="kb-editor-tool-btn" title="Italic" onMouseDown={(e) => { e.preventDefault(); execAddEditorCommand("italic"); }}><FiItalic size={15} /></button>
-                            <button type="button" className="kb-editor-tool-btn" title="Underline" onMouseDown={(e) => { e.preventDefault(); execAddEditorCommand("underline"); }}><FiUnderline size={15} /></button>
-                            <div className="kb-editor-toolbar-divider" />
-                            <button type="button" className="kb-editor-tool-btn" title="Bulleted list" onMouseDown={(e) => { e.preventDefault(); execAddEditorCommand("insertUnorderedList"); }}><FiListIcon size={15} /></button>
-                            <button type="button" className="kb-editor-tool-btn" title="Numbered list" onMouseDown={(e) => { e.preventDefault(); execAddEditorCommand("insertOrderedList"); }}><span className="kb-editor-ol-icon">1.</span></button>
-                            <button type="button" className="kb-editor-tool-btn" title="Link" onMouseDown={(e) => { e.preventDefault(); const url = window.prompt("Enter URL", "https://"); if (url) execAddEditorCommand("createLink", url); }}><FiLink size={15} /></button>
-                            <div className="kb-editor-toolbar-divider" />
-                            <button type="button" className="kb-editor-tool-btn" title="Undo" onMouseDown={(e) => { e.preventDefault(); execAddEditorCommand("undo"); }}><FiUndo size={15} /></button>
-                            <button type="button" className="kb-editor-tool-btn" title="Redo" onMouseDown={(e) => { e.preventDefault(); execAddEditorCommand("redo"); }}><FiRotateCw size={15} /></button>
-                          </div>
-                          <div
-                            ref={addEditorRef}
-                            className="kb-editor-contenteditable kb-add-contenteditable"
-                            contentEditable
-                            suppressContentEditableWarning
-                            spellCheck={false}
-                            data-placeholder="Start writing your content here…"
-                            onInput={markAddDirty}
-                          />
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="kb-add-form">
-                        <div className="kb-add-form-row">
-                          <label className="kb-editor-field">
-                            <span className="kb-editor-field-label">Folder <span className="kb-required">*</span></span>
-                            <select className="kb-editor-input kb-add-select" value={addFolder} onChange={(e) => { setAddFolder(e.target.value); markAddDirty(); }}>
-                              {getFolderOptions().map((f) => <option key={f} value={f}>{f}</option>)}
-                            </select>
-                          </label>
-                          <label className="kb-editor-field">
-                            <span className="kb-editor-field-label">Scope <span className="kb-required">*</span></span>
-                            <select className="kb-editor-input kb-add-select" value={addScope} onChange={(e) => { setAddScope(e.target.value); markAddDirty(); }}>
-                              <option value="Wayvida Internal">Wayvida Internal</option>
-                              <option value="Public Help Docs">Public Help Docs</option>
-                              <option value="Student Facing">Student Facing</option>
-                            </select>
-                          </label>
-                          <div className="kb-editor-field kb-add-toggle-field" title="Allow the AI chatbot to find and use this content when answering questions.">
-                            <span className="kb-editor-field-label">Include in AI Search</span>
-                            <div className="kb-add-inline-toggle">
-                              <button
-                                type="button"
-                                className={`kb-editor-toggle ${addVectorIndexed ? "on" : ""}`}
-                                onClick={() => {
-                                  if (addVectorIndexed) { setRemoveFromAiSearchConfirm({ source: "add" }); return; }
-                                  setAddVectorIndexed(true);
-                                  markAddDirty();
-                                }}
-                                aria-pressed={addVectorIndexed}
-                                aria-label="Include in AI Search"
-                              >
-                                <span className="kb-editor-toggle-handle" />
-                              </button>
-                              <span className={`kb-editor-toggle-text ${addVectorIndexed ? "on" : ""}`}>
-                                {addVectorIndexed ? "Included" : "Not included"}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="kb-editor-qa-list">
-                          {addFaqPairs.map((pair, index) => (
-                            <div key={pair.id} className="kb-editor-qa-card">
-                              <div className="kb-editor-qa-card-top">
-                                <span className="kb-editor-qa-index">Q&amp;A {index + 1}</span>
-                                <div className="kb-add-qa-menu-wrap" ref={addQaMenuId === pair.id ? addQaMenuRef : null}>
-                                  <button
-                                    type="button"
-                                    className={`kb-editor-qa-more-btn ${addQaMenuId === pair.id ? "active" : ""}`}
-                                    aria-label="More actions"
-                                    title="More actions"
-                                    onClick={(e) => { e.stopPropagation(); setAddQaMenuId(addQaMenuId === pair.id ? null : pair.id); }}
-                                  >
-                                    <FiMoreVertical size={15} />
-                                  </button>
-                                  {addQaMenuId === pair.id && (
-                                    <div className="kb-add-qa-menu">
-                                      <button type="button" className="kb-add-qa-menu-item" onClick={() => moveAddFaqPair(pair.id, "up")}>Move up</button>
-                                      <button type="button" className="kb-add-qa-menu-item" onClick={() => moveAddFaqPair(pair.id, "down")}>Move down</button>
-                                      <button type="button" className="kb-add-qa-menu-item danger" onClick={() => removeAddFaqPair(pair.id)}>Remove</button>
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                              <label className="kb-editor-field">
-                                <span className="kb-editor-field-label">Question</span>
-                                <input
-                                  type="text"
-                                  className="kb-editor-input"
-                                  value={pair.question}
-                                  onChange={(e) => updateAddFaqPair(pair.id, "question", e.target.value)}
-                                  placeholder="Enter a common learner question"
-                                />
-                              </label>
-                              <label className="kb-editor-field">
-                                <span className="kb-editor-field-label">Answer</span>
-                                <textarea
-                                  className="kb-editor-textarea"
-                                  value={pair.answer}
-                                  onChange={(e) => updateAddFaqPair(pair.id, "answer", e.target.value)}
-                                  placeholder="Enter the answer the bot should retrieve"
-                                  rows={3}
-                                />
-                              </label>
-                            </div>
-                          ))}
-                        </div>
-
-                        <button type="button" className="kb-editor-add-qa-btn" onClick={addAnotherFaqPair}>
-                          <FiPlus size={14} />
-                          <span>Add another Q&amp;A Pair</span>
-                        </button>
-                      </div>
-                    )}
                   </div>
                 </>
               ) : isEditing ? (
                 <>
-                  <div className="kb-pane-header kb-editor-pane-header">
-                    <span>EDIT CONTENT</span>
-                    <div className="kb-editor-header-actions">
-                      <button type="button" className="kb-editor-btn kb-editor-btn-cancel" onClick={closeEditScreen}>
-                        Cancel
+                  <div className="kb-editor-sticky-header">
+                    <div className="kb-editor-sticky-left">
+                      <button type="button" className="kb-editor-back-btn" onClick={requestEditorLeave} aria-label="Back to Knowledge Base">
+                        <FiArrowLeft size={18} />
                       </button>
-                      <button type="button" className="kb-editor-btn kb-editor-btn-save-draft" onClick={handleSaveDraft}>
-                        Save draft
-                      </button>
-                      <button type="button" className="kb-editor-btn kb-editor-btn-publish" onClick={handleUpdatePublish}>
-                        Update &amp; Publish
-                      </button>
+                      <div className="kb-editor-sticky-title-wrap">
+                        <div className="kb-editor-sticky-title-row">
+                          <h2 className="kb-editor-sticky-title">Edit Content</h2>
+                          {(() => {
+                            const d = findDocInTree(selectedDocId);
+                            const label = d?.hasDraftChanges && d?.status === "Published" ? "Published · Draft changes" : (d?.status || "Draft");
+                            const cls = d?.status === "Published" ? "published" : "draft";
+                            return <span className={`kb-editor-status-pill ${cls}`}>{label}</span>;
+                          })()}
+                        </div>
+                        <div className="kb-editor-sticky-meta">
+                          <span>{(() => { const d = findDocInTree(selectedDocId); return d?.category || "—"; })()}</span>
+                          <span className="kb-editor-sticky-meta-sep" aria-hidden="true">·</span>
+                          <span>{(() => { const d = findDocInTree(selectedDocId); return d?.type === "doc" ? "Article / Document" : "Content"; })()}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="kb-editor-sticky-right">
+                      <span className={`kb-editor-save-status ${editorSaveStatus}`} aria-live="polite">
+                        {editorSaveStatus === "dirty" ? "Unsaved changes" : editorSaveStatus === "saving" ? "Saving…" : editorSaveStatus === "saved" ? (findDocInTree(selectedDocId)?.status === "Published" ? "Changes saved" : "Draft saved") : editorSaveStatus === "failed" ? "Save failed — Try again" : ""}
+                      </span>
+                      <div className="kb-editor-header-actions">
+                        <button type="button" className="kb-editor-btn kb-editor-btn-cancel" onClick={requestEditorLeave} disabled={editorSaveStatus === "saving"}>
+                          Cancel
+                        </button>
+                        {(() => {
+                          const d = findDocInTree(selectedDocId);
+                          const isDraft = d?.status === "Draft";
+                          return (
+                            <>
+                              <button type="button" className="kb-editor-btn kb-editor-btn-save-draft" onClick={() => { setEditorSaveStatus("saving"); handleSaveDraft(); }} disabled={editorSaveStatus === "saving"}>
+                                {isDraft ? "Save changes" : "Save changes as draft"}
+                              </button>
+                              <button type="button" className="kb-editor-btn kb-editor-btn-publish" onClick={() => { setEditorSaveStatus("saving"); handleUpdatePublish(); }} disabled={editorSaveStatus === "saving"}>
+                                {isDraft ? "Publish" : "Update & Publish"}
+                              </button>
+                            </>
+                          );
+                        })()}
+                      </div>
                     </div>
                   </div>
 
@@ -2384,55 +2617,7 @@ export default function KnowledgeBase() {
                     </div>
 
                     <div className="kb-editor-surface">
-                      <div className="kb-editor-toolbar">
-                        <select
-                          className="kb-editor-heading-select"
-                          value={editHeading}
-                          onChange={(e) => handleHeadingChange(e.target.value)}
-                          aria-label="Heading style"
-                        >
-                          <option value="Normal text">Normal text</option>
-                          <option value="Heading 1">Heading 1</option>
-                          <option value="Heading 2">Heading 2</option>
-                          <option value="Heading 3">Heading 3</option>
-                        </select>
-                        <div className="kb-editor-toolbar-divider" />
-                        <button type="button" className="kb-editor-tool-btn" title="Bold" onMouseDown={(e) => { e.preventDefault(); execEditorCommand("bold"); }}>
-                          <FiBold size={15} />
-                        </button>
-                        <button type="button" className="kb-editor-tool-btn" title="Italic" onMouseDown={(e) => { e.preventDefault(); execEditorCommand("italic"); }}>
-                          <FiItalic size={15} />
-                        </button>
-                        <button type="button" className="kb-editor-tool-btn" title="Underline" onMouseDown={(e) => { e.preventDefault(); execEditorCommand("underline"); }}>
-                          <FiUnderline size={15} />
-                        </button>
-                        <div className="kb-editor-toolbar-divider" />
-                        <button type="button" className="kb-editor-tool-btn" title="Bulleted list" onMouseDown={(e) => { e.preventDefault(); execEditorCommand("insertUnorderedList"); }}>
-                          <FiListIcon size={15} />
-                        </button>
-                        <button type="button" className="kb-editor-tool-btn" title="Numbered list" onMouseDown={(e) => { e.preventDefault(); execEditorCommand("insertOrderedList"); }}>
-                          <span className="kb-editor-ol-icon">1.</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="kb-editor-tool-btn"
-                          title="Link"
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                            const url = window.prompt("Enter URL", "https://");
-                            if (url) execEditorCommand("createLink", url);
-                          }}
-                        >
-                          <FiLink size={15} />
-                        </button>
-                        <div className="kb-editor-toolbar-divider" />
-                        <button type="button" className="kb-editor-tool-btn" title="Undo" onMouseDown={(e) => { e.preventDefault(); execEditorCommand("undo"); }}>
-                          <FiUndo size={15} />
-                        </button>
-                        <button type="button" className="kb-editor-tool-btn" title="Redo" onMouseDown={(e) => { e.preventDefault(); execEditorCommand("redo"); }}>
-                          <FiRotateCw size={15} />
-                        </button>
-                      </div>
+                      {renderMainToolbar("edit")}
 
                       <div
                         ref={editorRef}
@@ -2440,6 +2625,10 @@ export default function KnowledgeBase() {
                         contentEditable
                         suppressContentEditableWarning
                         spellCheck={false}
+                        onInput={() => { setEditDirty(true); setEditorSaveStatus("dirty"); }}
+                        onMouseUp={updateFloatingToolbar}
+                        onKeyUp={updateFloatingToolbar}
+                        onBlur={() => setTimeout(() => { if (!floatingToolbarRef.current?.contains(document.activeElement)) hideFloatingToolbar(); }, 120)}
                       >
                         <h2 className="kb-edit-h2">Course Management Overview</h2>
                         <p className="kb-edit-p">
@@ -2454,179 +2643,7 @@ export default function KnowledgeBase() {
                       </div>
                     </div>
 
-                    <div className={`kb-editor-qa-section ${faqGenHighlight ? "is-highlighted" : ""}`} ref={qaSectionRef}>
-                      <div className="kb-editor-qa-header kb-editor-qa-header-row">
-                        <div className="kb-editor-qa-header-left">
-                          <h4 className="kb-editor-qa-title">AI BOT RETRIEVAL Q&amp;A</h4>
-                          <span className="kb-editor-qa-subtitle">
-                            {faqGenerationMeta
-                              ? `${faqGenerationMeta.faqCount} FAQs generated from this document`
-                              : "Help the AI chatbot find precise answers from this content."}
-                          </span>
-                        </div>
-                        <div className="kb-editor-qa-header-actions">
-                          {qaPairs.some((p) => p.source === "ai") && !qaPairs.filter((p) => p.source === "ai").every((p) => p.status === "approved") && (
-                            <button type="button" className="kb-qa-secondary-action" onClick={approveAllFaqs}>
-                              Approve all
-                            </button>
-                          )}
-                          {qaPairs.some((p) => p.source === "ai") && (
-                            <button type="button" className="kb-qa-secondary-action danger" onClick={() => setShowDeleteAllFaqConfirm(true)}>
-                              Delete all generated
-                            </button>
-                          )}
-                          <button type="button" className="kb-editor-add-qa-btn kb-editor-add-qa-btn-inline" onClick={addQaPair}>
-                            <FiPlus size={14} />
-                            <span>Add Q&amp;A Pair</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      {faqGenerationMeta && (
-                        <div className="kb-qa-gen-meta">
-                          <div className="kb-qa-gen-summary-row">
-                            <div className="kb-qa-gen-summary">
-                              <span>{faqGenerationMeta.faqCount} FAQs generated</span>
-                              <span className="kb-qa-gen-dot" aria-hidden="true">•</span>
-                              <span>Generated in {(faqGenerationMeta.durationMs / 1000).toFixed(1)}s</span>
-                              <span className="kb-qa-gen-dot" aria-hidden="true">•</span>
-                              <span>{faqGenerationMeta.creditsUsed} AI credits used</span>
-                              <span className="kb-qa-gen-info-wrap">
-                                <FiInfo size={13} className="kb-qa-gen-info-icon" aria-hidden="true" />
-                                <span className="kb-qa-gen-tooltip" role="tooltip">AI credits are calculated from the resources used to analyse the document and generate these FAQs.</span>
-                              </span>
-                            </div>
-                            <button type="button" className="kb-qa-gen-details-toggle" onClick={() => setShowFaqGenDetails((v) => !v)}>
-                              {showFaqGenDetails ? "Hide generation details" : "View generation details"}
-                            </button>
-                          </div>
-
-                          {showFaqGenDetails && (
-                            <div className="kb-qa-gen-details-panel">
-                              <div className="kb-qa-gen-detail"><span className="kb-qa-gen-detail-label">Generated by</span><span className="kb-qa-gen-detail-value">{faqGenerationMeta.userName || "Not available"}</span></div>
-                              <div className="kb-qa-gen-detail"><span className="kb-qa-gen-detail-label">Generated on</span><span className="kb-qa-gen-detail-value">{faqGenerationMeta.generatedAtDisplay || "Not available"}</span></div>
-                              <div className="kb-qa-gen-detail"><span className="kb-qa-gen-detail-label">Duration</span><span className="kb-qa-gen-detail-value">{(faqGenerationMeta.durationMs / 1000).toFixed(2)} seconds</span></div>
-                              <div className="kb-qa-gen-detail"><span className="kb-qa-gen-detail-label">AI credits</span><span className="kb-qa-gen-detail-value">{faqGenerationMeta.creditsUsed ?? "Not available"}</span></div>
-                              <div className="kb-qa-gen-detail"><span className="kb-qa-gen-detail-label">FAQs generated</span><span className="kb-qa-gen-detail-value">{faqGenerationMeta.faqCount ?? "Not available"}</span></div>
-                              <div className="kb-qa-gen-detail"><span className="kb-qa-gen-detail-label">Source version</span><span className="kb-qa-gen-detail-value">{faqGenerationMeta.documentVersion || "Not available"}</span></div>
-                              <div className="kb-qa-gen-detail"><span className="kb-qa-gen-detail-label">Request ID</span><span className="kb-qa-gen-detail-value">{faqGenerationMeta.requestId || "Not available"}</span></div>
-                              <div className="kb-qa-gen-detail"><span className="kb-qa-gen-detail-label">AI model / workflow</span><span className="kb-qa-gen-detail-value">{faqGenerationMeta.model || "Not available"}</span></div>
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      <div className="kb-editor-qa-list">
-                        {qaPairs.map((pair, index) => {
-                          const isAi = pair.source === "ai";
-                          const status = pair.status || "manual";
-                          const isFirst = index === 0;
-                          const isLast = index === qaPairs.length - 1;
-                          const isDragging = draggingQaId === pair.id;
-                          const isDragOver = dragOverQaId === pair.id && draggingQaId && draggingQaId !== pair.id;
-                          return (
-                            <div
-                              key={pair.id}
-                              className={`kb-editor-qa-card ${isDragging ? "is-dragging" : ""} ${isDragOver ? "is-drag-over" : ""}`}
-                              onDragOver={(e) => handleQaDragOver(e, pair.id)}
-                              onDrop={(e) => handleQaDrop(e, pair.id)}
-                            >
-                              <div className="kb-editor-qa-card-top">
-                                <div className="kb-editor-qa-card-top-left">
-                                  <button
-                                    type="button"
-                                    className="kb-qa-drag-handle"
-                                    title="Drag to reorder"
-                                    aria-label={`Drag to reorder Q&A ${index + 1}`}
-                                    draggable
-                                    onDragStart={() => handleQaDragStart(pair.id)}
-                                    onDragEnd={handleQaDragEnd}
-                                    onKeyDown={(e) => handleQaHandleKeyDown(e, pair.id)}
-                                  >
-                                    <span className="kb-qa-drag-dots" aria-hidden="true">
-                                      <span></span><span></span><span></span><span></span><span></span><span></span>
-                                    </span>
-                                  </button>
-                                  <span className="kb-editor-qa-index">Q&amp;A {index + 1}</span>
-                                  {isAi && status === "ai_suggested" && (
-                                    <span className="kb-qa-status-pill ai-suggested">AI Suggested</span>
-                                  )}
-                                  {status === "approved" && (
-                                    <span className="kb-qa-status-pill approved"><FiCheck size={11} /> Approved</span>
-                                  )}
-                                  {status === "needs_approval" && (
-                                    <span className="kb-qa-status-pill needs-approval">Needs approval</span>
-                                  )}
-                                </div>
-                                <div className="kb-editor-qa-card-top-right">
-                                  {(status === "ai_suggested" || status === "needs_approval") && (
-                                    <button type="button" className="kb-qa-approve-btn" onClick={() => approveQaPair(pair.id)}>
-                                      Approve
-                                    </button>
-                                  )}
-                                  {status === "approved" && (
-                                    <button type="button" className="kb-qa-undo-btn" onClick={() => undoApproveQaPair(pair.id)}>
-                                      Undo approval
-                                    </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    className="kb-qa-delete-btn"
-                                    aria-label="Delete Q&A"
-                                    title="Delete"
-                                    onClick={() => deleteQaPair(pair.id)}
-                                  >
-                                    <FiTrash2 size={14} />
-                                  </button>
-                                  <div className="kb-add-qa-menu-wrap" ref={editQaMenuId === pair.id ? editQaMenuRef : null}>
-                                    <button
-                                      type="button"
-                                      className={`kb-editor-qa-more-btn ${editQaMenuId === pair.id ? "active" : ""}`}
-                                      aria-label="More actions"
-                                      title="More actions"
-                                      aria-haspopup="menu"
-                                      aria-expanded={editQaMenuId === pair.id}
-                                      onClick={(e) => { e.stopPropagation(); setEditQaMenuId(editQaMenuId === pair.id ? null : pair.id); }}
-                                    >
-                                      <FiMoreVertical size={15} />
-                                    </button>
-                                    {editQaMenuId === pair.id && (
-                                      <div className="kb-add-qa-menu" role="menu">
-                                        <button type="button" className="kb-add-qa-menu-item" role="menuitem" disabled={isFirst} onClick={() => moveQaPair(pair.id, "up")}>Move up</button>
-                                        <button type="button" className="kb-add-qa-menu-item" role="menuitem" disabled={isLast} onClick={() => moveQaPair(pair.id, "down")}>Move down</button>
-                                        <button type="button" className="kb-add-qa-menu-item" role="menuitem" disabled={isFirst} onClick={() => moveQaPair(pair.id, "top")}>Move to top</button>
-                                        <button type="button" className="kb-add-qa-menu-item" role="menuitem" disabled={isLast} onClick={() => moveQaPair(pair.id, "bottom")}>Move to bottom</button>
-                                      </div>
-                                    )}
-                                  </div>
-                                </div>
-                              </div>
-                              <label className="kb-editor-field">
-                                <span className="kb-editor-field-label">Question</span>
-                                <input
-                                  type="text"
-                                  className="kb-editor-input"
-                                  value={pair.question}
-                                  onChange={(e) => updateQaPair(pair.id, "question", e.target.value)}
-                                  placeholder="Enter a common learner question"
-                                />
-                              </label>
-                              <label className="kb-editor-field">
-                                <span className="kb-editor-field-label">Answer</span>
-                                <textarea
-                                  className="kb-editor-textarea"
-                                  value={pair.answer}
-                                  onChange={(e) => updateQaPair(pair.id, "answer", e.target.value)}
-                                  placeholder="Enter the answer the bot should retrieve"
-                                  rows={3}
-                                />
-                              </label>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
+</div>
                 </>
               ) : (
                 <>
@@ -2667,7 +2684,6 @@ export default function KnowledgeBase() {
                             {previewMenuOpen && (
                               <div className="kb-preview-more-menu" role="menu">
                                 <button type="button" className="kb-preview-more-item" onClick={() => { setMoveDocModal({ docId: selectedDoc.id, folderName: selectedDoc.category || getDefaultFolderForSelection() }); setPreviewMenuOpen(false); }}>Move to another folder</button>
-                                <button type="button" className="kb-preview-more-item" onClick={(e) => { openChangeScopeModal(selectedDoc, e.currentTarget); }}>Change scope</button>
                                 <button type="button" className="kb-preview-more-item" onClick={() => duplicateDoc(selectedDoc)}>Duplicate</button>
                                 {selectedDoc.hasDraftChanges && selectedDoc.status === "Published" && (
                                   <button type="button" className="kb-preview-more-item danger" onClick={() => { setDiscardDraftChangesConfirmDoc(selectedDoc); setPreviewMenuOpen(false); }}>Discard draft changes</button>
@@ -2696,9 +2712,7 @@ export default function KnowledgeBase() {
                           <span className={`status-badge-lg ${selectedDoc.status?.toLowerCase()}`}>
                             {selectedDoc.hasDraftChanges && selectedDoc.status === "Published" ? "Published · Draft changes" : selectedDoc.status}
                           </span>
-                          <span className="scope-badge">
-                            {selectedDoc.scope}
-                          </span>
+
                           {selectedDoc.status === "Draft" ? (
                             selectedDoc.vectorIndexed !== false ? (
                               <span className="vector-badge muted">
@@ -2740,135 +2754,45 @@ export default function KnowledgeBase() {
         </div>
       </div>
 
-      {/* GENERATE FAQS CONFIRMATION */}
-      {showFaqGenConfirm && (
-        <div className="kb-modal-overlay" onClick={() => setShowFaqGenConfirm(false)}>
-          <div className="kb-modal-card kb-confirm-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="kb-modal-header">
-              <div className="kb-modal-title">
-                <span>Generate FAQs with AI?</span>
-              </div>
-              <button className="kb-modal-close" onClick={() => setShowFaqGenConfirm(false)} aria-label="Close">
-                <FiX size={16} />
-              </button>
-            </div>
-            <div className="kb-modal-body">
-              <p className="kb-confirm-text">AI will analyse this document and create editable question-and-answer suggestions.</p>
-              <div className="kb-confirm-actions">
-                <button type="button" className="kb-editor-btn kb-editor-btn-cancel" onClick={() => setShowFaqGenConfirm(false)}>Cancel</button>
-                <button type="button" className="kb-editor-btn kb-editor-btn-save-draft" onClick={confirmGenerateFaqs}>Generate FAQs</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* GENERATE FAQS LOADING */}
-      {faqGenLoading && (
-        <div className="kb-modal-overlay">
-          <div className="kb-modal-card kb-confirm-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="kb-modal-body kb-faq-loading-body">
-              <span className="kb-add-indexing-spinner" aria-hidden="true" />
-              <div>
-                <p className="kb-faq-loading-title">Generating FAQs</p>
-                <p className="kb-confirm-text">Analysing content and generating FAQs…</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* DELETE ALL GENERATED FAQS CONFIRMATION */}
-      {showDeleteAllFaqConfirm && (
-        <div className="kb-modal-overlay" onClick={() => setShowDeleteAllFaqConfirm(false)}>
-          <div className="kb-modal-card kb-confirm-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="kb-modal-header">
-              <div className="kb-modal-title">
-                <span>Delete all generated FAQs?</span>
-              </div>
-              <button className="kb-modal-close" onClick={() => setShowDeleteAllFaqConfirm(false)} aria-label="Close">
-                <FiX size={16} />
-              </button>
-            </div>
-            <div className="kb-modal-body">
-              <p className="kb-confirm-text">This will remove all AI-generated FAQ suggestions from this unsaved list.</p>
-              <div className="kb-confirm-actions">
-                <button type="button" className="kb-editor-btn kb-editor-btn-cancel" onClick={() => setShowDeleteAllFaqConfirm(false)}>Cancel</button>
-                <button type="button" className="kb-confirm-discard-btn" onClick={deleteAllGeneratedFaqs}>Delete all generated</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* UNAPPROVED FAQS SAVE WARNING */}
-      {pendingSaveAction && (
-        <div className="kb-modal-overlay" onClick={() => setPendingSaveAction(null)}>
-          <div className="kb-modal-card kb-confirm-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="kb-modal-header">
-              <div className="kb-modal-title">
-                <span>Unapproved FAQs</span>
-              </div>
-              <button className="kb-modal-close" onClick={() => setPendingSaveAction(null)} aria-label="Close">
-                <FiX size={16} />
-              </button>
-            </div>
-            <div className="kb-modal-body">
-              <p className="kb-confirm-text">Only approved FAQs will be saved. Unapproved suggestions will be discarded.</p>
-              <div className="kb-confirm-actions">
-                <button type="button" className="kb-editor-btn kb-editor-btn-cancel" onClick={() => setPendingSaveAction(null)}>Go back</button>
-                <button type="button" className="kb-editor-btn kb-editor-btn-save-draft" onClick={pendingSaveAction === "publish" ? finalizePublish : finalizeSaveDraft}>
-                  {pendingSaveAction === "publish" ? "Continue & Publish" : "Continue & Save draft"}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* REMOVE FROM AI SEARCH CONFIRMATION */}
-      {removeFromAiSearchConfirm && (
-        <div className="kb-modal-overlay" onClick={() => setRemoveFromAiSearchConfirm(null)}>
-          <div className="kb-modal-card kb-confirm-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="kb-modal-header">
-              <div className="kb-modal-title">
-                <span>Remove from AI Search?</span>
-              </div>
-              <button className="kb-modal-close" onClick={() => setRemoveFromAiSearchConfirm(null)} aria-label="Close">
-                <FiX size={16} />
-              </button>
-            </div>
-            <div className="kb-modal-body">
-              <p className="kb-confirm-text">The content will remain in the Knowledge Base, but the AI chatbot will no longer use it when answering questions.</p>
-              <div className="kb-confirm-actions">
-                <button type="button" className="kb-editor-btn kb-editor-btn-cancel" onClick={() => setRemoveFromAiSearchConfirm(null)}>Cancel</button>
-                <button type="button" className="kb-confirm-discard-btn" onClick={confirmRemoveFromAiSearch}>Remove from AI Search</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* DELETE DRAFT CONFIRMATION */}
-      {deleteDraftConfirmDoc && (
-        <div className="kb-modal-overlay" onClick={() => setDeleteDraftConfirmDoc(null)}>
-          <div className="kb-modal-card kb-confirm-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="kb-modal-header">
-              <div className="kb-modal-title">
-                <span>Delete this draft?</span>
-              </div>
-              <button className="kb-modal-close" onClick={() => setDeleteDraftConfirmDoc(null)} aria-label="Close">
-                <FiX size={16} />
-              </button>
-            </div>
-            <div className="kb-modal-body">
-              <p className="kb-confirm-text">"{deleteDraftConfirmDoc.name}" will be permanently deleted. This action cannot be undone.</p>
-              <div className="kb-confirm-actions">
-                <button type="button" className="kb-editor-btn kb-editor-btn-cancel" onClick={() => setDeleteDraftConfirmDoc(null)}>Cancel</button>
-                <button type="button" className="kb-confirm-discard-btn" onClick={confirmDeleteDraft}>Delete draft</button>
-              </div>
-            </div>
-          </div>
+      {/* FLOATING RICH-TEXT SELECTION TOOLBAR */}
+      {floatingToolbar.visible && editorMode && (
+        <div
+          ref={floatingToolbarRef}
+          className="kb-floating-toolbar"
+          style={{ top: floatingToolbar.top, left: floatingToolbar.left }}
+          onMouseDown={(e) => { e.preventDefault(); }} // preserve selection
+        >
+          <button type="button" aria-label="Bold" className={`kb-floating-tool-btn ${(() => { try { return document.queryCommandState('bold'); } catch { return false; } })() ? 'active' : ''}`} title="Bold" onMouseDown={(e) => { e.preventDefault(); (editorMode === 'add' ? execAddEditorCommand : execEditorCommand)('bold'); }}>
+            <FiBold size={14} />
+          </button>
+          <button type="button" aria-label="Italic" className={`kb-floating-tool-btn ${(() => { try { return document.queryCommandState('italic'); } catch { return false; } })() ? 'active' : ''}`} title="Italic" onMouseDown={(e) => { e.preventDefault(); (editorMode === 'add' ? execAddEditorCommand : execEditorCommand)('italic'); }}>
+            <FiItalic size={14} />
+          </button>
+          <button type="button" aria-label="Underline" className={`kb-floating-tool-btn ${(() => { try { return document.queryCommandState('underline'); } catch { return false; } })() ? 'active' : ''}`} title="Underline" onMouseDown={(e) => { e.preventDefault(); (editorMode === 'add' ? execAddEditorCommand : execEditorCommand)('underline'); }}>
+            <FiUnderline size={14} />
+          </button>
+          <button type="button" aria-label="Strikethrough" className={`kb-floating-tool-btn ${(() => { try { return document.queryCommandState('strikeThrough'); } catch { return false; } })() ? 'active' : ''}`} title="Strikethrough" onMouseDown={(e) => { e.preventDefault(); (editorMode === 'add' ? execAddEditorCommand : execEditorCommand)('strikeThrough'); }}>
+            <span className="kb-floating-strike">S</span>
+          </button>
+          <span className="kb-floating-divider" />
+          <button type="button" aria-label="Link" className="kb-floating-tool-btn" title="Link" onMouseDown={(e) => {
+            e.preventDefault();
+            saveEditorSelection();
+            const url = window.prompt("Enter URL", "https://");
+            if (url) (editorMode === 'add' ? execAddEditorCommand : execEditorCommand)('createLink', url);
+            else restoreEditorSelection();
+          }}>
+            <FiLink size={14} />
+          </button>
+          <button type="button" aria-label="Image" className="kb-floating-tool-btn" title="Image" onMouseDown={(e) => {
+            e.preventDefault();
+            saveEditorSelection();
+            const url = window.prompt("Enter image URL", "https://");
+            if (url) (editorMode === 'add' ? execAddEditorCommand : execEditorCommand)('insertImage', url);
+            else restoreEditorSelection();
+          }}>
+            <FiImage size={14} />
+          </button>
         </div>
       )}
 
@@ -2928,162 +2852,22 @@ export default function KnowledgeBase() {
         </div>
       )}
 
-      {/* CHANGE SCOPE */}
-      {changeScopeModal && (
-        <div className="kb-modal-overlay" onClick={closeChangeScopeModal}>
-          <div
-            className="kb-modal-card kb-scope-modal"
-            onClick={(e) => e.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-            aria-label={changeScopeModal.kind === "folder" ? "Change Folder Scope" : "Change Scope"}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") { e.stopPropagation(); closeChangeScopeModal(); }
-              if (e.key === "Tab") {
-                const focusables = e.currentTarget.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
-                const list = Array.from(focusables).filter((el) => !el.disabled && el.offsetParent !== null);
-                if (list.length === 0) return;
-                const first = list[0];
-                const last = list[list.length - 1];
-                if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-                else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-              }
-            }}
-          >
-            <div className="kb-modal-header">
-              <div className="kb-modal-title">
-                <span>{changeScopeModal.kind === "folder" ? "Change Folder Scope" : "Change Scope"}</span>
-              </div>
-              <button className="kb-modal-close" onClick={closeChangeScopeModal} aria-label="Close" autoFocus>
-                <FiX size={16} />
-              </button>
-            </div>
-            <div className="kb-modal-body kb-scope-modal-body">
-              <p className="kb-scope-supporting">Control who can access this content and whether it can be used in their AI Search results.</p>
-
-              <div className="kb-scope-selected">
-                <div className="kb-scope-selected-icon">
-                  {changeScopeModal.kind === "folder" ? <FiFolder size={16} /> : <FiFileText size={16} />}
-                </div>
-                <div className="kb-scope-selected-main">
-                  <div className="kb-scope-selected-name">{changeScopeModal.name}</div>
-                  <div className="kb-scope-selected-meta">
-                    {changeScopeModal.kind === "doc" && (
-                      <span className={`kb-scope-status-dot ${String(changeScopeModal.status || "draft").toLowerCase()}`} aria-hidden="true" />
-                    )}
-                    {changeScopeModal.kind === "doc" && <span className="kb-scope-status-text">{changeScopeModal.status}</span>}
-                    <span className="kb-scope-current">Current scope: <strong>{changeScopeModal.currentScope}</strong></span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="kb-scope-field">
-                <label className="kb-scope-label" htmlFor="kb-change-scope">New scope</label>
-                <div className="kb-scope-options">
-                  {getSupportedScopes().map((opt) => (
-                    <label key={opt.value} className={`kb-scope-option ${changeScopeModal.newScope === opt.value ? "selected" : ""}`}>
-                      <input
-                        type="radio"
-                        name="kb-scope-choice"
-                        value={opt.value}
-                        checked={changeScopeModal.newScope === opt.value}
-                        onChange={() => setChangeScopeModal((prev) => ({ ...prev, newScope: opt.value }))}
-                      />
-                      <span className="kb-scope-option-radio" aria-hidden="true" />
-                      <span className="kb-scope-option-text">
-                        <span className="kb-scope-option-title">{opt.value}</span>
-                        <span className="kb-scope-option-desc">{opt.description}</span>
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              {changeScopeModal.kind === "folder" && (
-                <div className="kb-scope-folder-apply">
-                  <label className="kb-scope-checkbox-label">
-                    <input
-                      type="checkbox"
-                      checked={!!changeScopeModal.applyToChildren}
-                      onChange={(e) => setChangeScopeModal((prev) => ({ ...prev, applyToChildren: e.target.checked }))}
-                    />
-                    <span>Apply this scope to all subfolders and documents</span>
-                  </label>
-                  <p className="kb-scope-helper">Existing content with a different scope will also be updated.</p>
-                  {changeScopeModal.applyToChildren && (
-                    <p className="kb-scope-affected">This change will affect {changeScopeModal.affectedDocs} documents and {changeScopeModal.affectedFolders} subfolders.</p>
-                  )}
-                </div>
-              )}
-
-              <div className="kb-scope-impact">
-                <p className="kb-scope-impact-text">Changing the scope controls who can view this content and which users can receive it through AI Search.</p>
-                {changeScopeModal.kind === "doc" && changeScopeModal.status === "Published" && changeScopeModal.vectorIndexed && (
-                  <p className="kb-scope-impact-note">AI Search access will be updated to match the new scope. Re-indexing may take a few moments.</p>
-                )}
-                {changeScopeModal.kind === "doc" && changeScopeModal.status === "Draft" && (
-                  <p className="kb-scope-impact-note">This scope will take effect when the document is published.</p>
-                )}
-                {changeScopeModal.kind === "folder" && changeScopeModal.applyToChildren && (
-                  <p className="kb-scope-impact-note">AI Search access for included published content will be updated to match the new scope.</p>
-                )}
-              </div>
-
-              <div className="kb-confirm-actions kb-scope-actions">
-                <button type="button" className="kb-editor-btn kb-editor-btn-cancel" onClick={closeChangeScopeModal}>Cancel</button>
-                <button
-                  type="button"
-                  className="kb-editor-btn kb-editor-btn-publish"
-                  onClick={requestScopeChange}
-                  disabled={!changeScopeModal.newScope || changeScopeModal.newScope === changeScopeModal.currentScope}
-                >
-                  Change scope
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* WIDER SCOPE CONFIRMATION */}
-      {changeScopeWiderConfirm && changeScopeModal && (
-        <div className="kb-modal-overlay" onClick={() => setChangeScopeWiderConfirm(false)}>
-          <div className="kb-modal-card kb-confirm-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Confirm scope change">
-            <div className="kb-modal-header">
-              <div className="kb-modal-title">
-                <span>Make this content available to a wider audience?</span>
-              </div>
-              <button className="kb-modal-close" onClick={() => setChangeScopeWiderConfirm(false)} aria-label="Close">
-                <FiX size={16} />
-              </button>
-            </div>
-            <div className="kb-modal-body">
-              <p className="kb-confirm-text">Users within the selected scope may be able to view this content or receive it through AI Search.</p>
-              <div className="kb-confirm-actions">
-                <button type="button" className="kb-editor-btn kb-editor-btn-cancel" onClick={() => setChangeScopeWiderConfirm(false)}>Go back</button>
-                <button type="button" className="kb-editor-btn kb-editor-btn-publish" onClick={() => { setChangeScopeWiderConfirm(false); performScopeChange(); }}>Confirm change</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* UNSAVED CHANGES CONFIRMATION */}
-      {showUnsavedConfirm && (
-        <div className="kb-modal-overlay" onClick={() => setShowUnsavedConfirm(false)}>
+      {(showUnsavedConfirm || showEditorLeaveConfirm) && (
+        <div className="kb-modal-overlay" onClick={() => { setShowUnsavedConfirm(false); setShowEditorLeaveConfirm(false); }}>
           <div className="kb-modal-card kb-confirm-modal" onClick={(e) => e.stopPropagation()}>
             <div className="kb-modal-header">
               <div className="kb-modal-title">
-                <span>Unsaved changes</span>
+                <span>Discard unsaved changes?</span>
               </div>
-              <button className="kb-modal-close" onClick={() => setShowUnsavedConfirm(false)} aria-label="Close">
+              <button className="kb-modal-close" onClick={() => { setShowUnsavedConfirm(false); setShowEditorLeaveConfirm(false); }} aria-label="Close">
                 <FiX size={16} />
               </button>
             </div>
             <div className="kb-modal-body">
-              <p className="kb-confirm-text">You have unsaved changes. If you leave now, your changes will be lost.</p>
+              <p className="kb-confirm-text">Your changes have not been saved and will be lost if you leave this editor.</p>
               <div className="kb-confirm-actions">
-                <button type="button" className="kb-editor-btn kb-editor-btn-cancel" onClick={() => setShowUnsavedConfirm(false)}>Keep editing</button>
+                <button type="button" className="kb-editor-btn kb-editor-btn-cancel" onClick={() => { setShowUnsavedConfirm(false); setShowEditorLeaveConfirm(false); }}>Continue editing</button>
                 <button type="button" className="kb-confirm-discard-btn" onClick={confirmDiscardAdd}>Discard changes</button>
               </div>
             </div>

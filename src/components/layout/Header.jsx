@@ -9,7 +9,7 @@ export default function Header({ toggleSidebar }) {
       style={{ margin: 0, padding: 0 }}
     >
       <img
-        src="file:///C:/Users/Lenovo/Downloads/Top%20nav.png"
+        src="/top-nav.png"
         alt="Top Navigation"
         className="w-full h-auto block object-cover"
         style={{ display: "block", width: "100%", maxHeight: "60px", objectFit: "cover" }}
