@@ -3590,3 +3590,131 @@
 .kb-mt-swatch-none {
   background-image: linear-gradient(45deg, transparent 45%, #DC2626 45%, #DC2626 55%, transparent 55%);
 }
+/* Test AI Answer drawer (UI-only prototype) */
+.kb-testai-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.28);
+  z-index: 3600;
+  display: flex;
+  justify-content: flex-end;
+}
+.kb-testai-drawer {
+  width: min(480px, calc(100vw - 24px));
+  height: 100%;
+  background: #FFFFFF;
+  border-left: 1px solid #CBD5E1;
+  box-shadow: -8px 0 24px rgba(15, 23, 42, 0.12);
+  display: flex;
+  flex-direction: column;
+  font-family: 'Roboto', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+.kb-testai-header {
+  padding: 18px 20px;
+  border-bottom: 1px solid #E2E8F0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.kb-testai-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  color: #1A3353;
+  line-height: 1.2;
+}
+.kb-testai-subtitle {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: #64748B;
+  line-height: 1.45;
+}
+.kb-testai-body {
+  padding: 18px 20px 24px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.kb-testai-meta-card,
+.kb-testai-result-card,
+.kb-testai-state {
+  border: 1px solid #E2E8F0;
+  border-radius: 6px;
+  background: #FFFFFF;
+}
+.kb-testai-meta-card { padding: 14px; background: #F8FAFC; }
+.kb-testai-meta-label,
+.kb-testai-suggestions-label,
+.kb-testai-result-label,
+.kb-testai-metric-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: #64748B;
+  margin-bottom: 6px;
+}
+.kb-testai-meta-value {
+  font-size: 14px;
+  font-weight: 500;
+  color: #1A3353;
+  line-height: 1.45;
+}
+.kb-testai-private-note {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #FFF7ED;
+  border: 1px solid #FED7AA;
+  color: #9A3412;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.kb-testai-question { min-height: 84px; resize: vertical; }
+.kb-testai-suggestions { display: flex; flex-direction: column; gap: 8px; }
+.kb-testai-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.kb-testai-chip {
+  border: 1px solid #CBD5E1;
+  background: #FFFFFF;
+  color: #455560;
+  border-radius: 999px;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-family: 'Roboto', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  cursor: pointer;
+}
+.kb-testai-chip:hover { background: #F1F5F9; border-color: #94A3B8; }
+.kb-testai-actions { display: flex; justify-content: flex-start; }
+.kb-testai-state { padding: 14px; font-size: 13px; color: #455560; line-height: 1.5; }
+.kb-testai-state-loading { color: #045C99; background: #F8FCFF; border-color: #D7EAF6; }
+.kb-testai-state-noanswer { display: flex; flex-direction: column; gap: 4px; background: #FFFBEB; border-color: #FDE68A; color: #92400E; }
+.kb-testai-state-empty { background: #F8FAFC; }
+.kb-testai-result { display: flex; flex-direction: column; gap: 12px; }
+.kb-testai-result-card { padding: 14px; }
+.kb-testai-answer, .kb-testai-source {
+  margin: 0;
+  font-size: 13px;
+  color: #455560;
+  line-height: 1.65;
+}
+.kb-testai-source { color: #64748B; }
+.kb-testai-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.kb-testai-metric {
+  border: 1px solid #E2E8F0;
+  border-radius: 6px;
+  padding: 12px;
+  background: #F8FAFC;
+}
+.kb-testai-metric-value {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1A3353;
+}
+@media (max-width: 640px) {
+  .kb-testai-metrics { grid-template-columns: 1fr; }
+}

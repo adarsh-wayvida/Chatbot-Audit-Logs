@@ -452,6 +452,13 @@ export default function KnowledgeBase() {
   const [searchQuery, setSearchQuery] = useState("");
   const [copiedFaq, setCopiedFaq] = useState(false);
 
+  // Test AI Answer drawer (UI-only prototype)
+  const [testAiOpen, setTestAiOpen] = useState(false);
+  const [testAiDoc, setTestAiDoc] = useState(null);
+  const [testAiQuestion, setTestAiQuestion] = useState("");
+  const [testAiState, setTestAiState] = useState("idle"); // idle | loading | success | no-answer | empty
+  const [testAiResult, setTestAiResult] = useState(null);
+
   // Checkbox Selection State
   const [selectedIds, setSelectedIds] = useState([]);
 
@@ -2660,9 +2667,15 @@ export default function KnowledgeBase() {
                         <button
                           type="button"
                           className="kb-editor-btn kb-editor-btn-save-draft"
-                          onClick={() => { setCopiedFaq(true); setTimeout(() => setCopiedFaq(false), 2000); }}
+                          onClick={() => {
+                            setTestAiDoc(selectedDoc);
+                            setTestAiQuestion("");
+                            setTestAiResult(null);
+                            setTestAiState("idle");
+                            setTestAiOpen(true);
+                          }}
                         >
-                          <FiZap size={16} /> Test with AI
+                          <FiZap size={16} /> Test AI Answer
                         </button>
                         {selectedDoc.status === "Draft" && (
                           <button type="button" className="kb-editor-btn kb-editor-btn-publish" onClick={() => publishDoc(selectedDoc)}>
@@ -2849,6 +2862,119 @@ export default function KnowledgeBase() {
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* TEST AI ANSWER DRAWER (UI-only prototype) */}
+      {testAiOpen && (
+        <div className="kb-testai-overlay" onClick={() => setTestAiOpen(false)}>
+          <aside className="kb-testai-drawer" role="dialog" aria-modal="true" aria-label="Test AI Answer" onClick={(e) => e.stopPropagation()}>
+            <div className="kb-testai-header">
+              <div>
+                <h3 className="kb-testai-title">Test AI Answer</h3>
+                <p className="kb-testai-subtitle">Preview how AI may answer using this article.</p>
+              </div>
+              <button type="button" className="kb-modal-close" aria-label="Close" onClick={() => setTestAiOpen(false)}>
+                <FiX size={16} />
+              </button>
+            </div>
+
+            <div className="kb-testai-body">
+              <div className="kb-testai-meta-card">
+                <span className="kb-testai-meta-label">Selected article</span>
+                <div className="kb-testai-meta-value">{testAiDoc?.name || "Untitled article"}</div>
+                {testAiDoc?.status === "Draft" && (
+                  <div className="kb-testai-private-note">Private test only. This draft is not available in live AI Search.</div>
+                )}
+              </div>
+
+              <label className="kb-editor-field">
+                <span className="kb-editor-field-label">Question</span>
+                <textarea
+                  className="kb-editor-input kb-testai-question"
+                  rows={3}
+                  placeholder="Ask a question to test this article..."
+                  value={testAiQuestion}
+                  onChange={(e) => { setTestAiQuestion(e.target.value); if (testAiState !== "idle") setTestAiState("idle"); }}
+                />
+              </label>
+
+              <div className="kb-testai-suggestions">
+                <span className="kb-testai-suggestions-label">Suggested questions</span>
+                <div className="kb-testai-chips">
+                  {[
+                    "How do I create a new course?",
+                    "Can I add quizzes to a course?",
+                    "How do learners access course content?"
+                  ].map((q) => (
+                    <button key={q} type="button" className="kb-testai-chip" onClick={() => { setTestAiQuestion(q); setTestAiState("idle"); }}>
+                      {q}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="kb-testai-actions">
+                <button
+                  type="button"
+                  className="kb-editor-btn kb-editor-btn-publish"
+                  onClick={() => {
+                    if (!testAiQuestion.trim()) { setTestAiState("empty"); setTestAiResult(null); return; }
+                    setTestAiState("loading");
+                    setTestAiResult(null);
+                    setTimeout(() => {
+                      const q = testAiQuestion.trim().toLowerCase();
+                      if (q.includes("refund") || q.includes("pricing")) {
+                        setTestAiState("no-answer");
+                        setTestAiResult(null);
+                        return;
+                      }
+                      setTestAiState("success");
+                      setTestAiResult({
+                        answer: "To create a course, go to Courses and click Create Course. Add your course title, description, modules, and lessons, then publish when ready. You can also include quizzes and downloadable resources to support learners.",
+                        source: "Courses can be created from the Courses section by adding a title, description, modules, lessons, and optional quizzes before publishing.",
+                        relevance: "High",
+                        latency: "1.4s",
+                        credits: 2
+                      });
+                    }, 900);
+                  }}
+                >
+                  {testAiState === "loading" ? "Generating..." : "Generate Answer"}
+                </button>
+              </div>
+
+              {testAiState === "empty" && (
+                <div className="kb-testai-state kb-testai-state-empty">Enter a question to generate a test answer.</div>
+              )}
+              {testAiState === "loading" && (
+                <div className="kb-testai-state kb-testai-state-loading">Generating answer...</div>
+              )}
+              {testAiState === "no-answer" && (
+                <div className="kb-testai-state kb-testai-state-noanswer">
+                  <strong>No answer found in this article.</strong>
+                  <span>Try a different question related to the selected content.</span>
+                </div>
+              )}
+              {testAiState === "success" && testAiResult && (
+                <div className="kb-testai-result">
+                  <div className="kb-testai-result-card">
+                    <div className="kb-testai-result-label">Mock AI answer</div>
+                    <p className="kb-testai-answer">{testAiResult.answer}</p>
+                  </div>
+                  <div className="kb-testai-result-card">
+                    <div className="kb-testai-result-label">Source passage used</div>
+                    <p className="kb-testai-source">“{testAiResult.source}”</p>
+                  </div>
+                  <div className="kb-testai-metrics">
+                    <div className="kb-testai-metric"><span className="kb-testai-metric-label">Relevance</span><span className="kb-testai-metric-value">{testAiResult.relevance}</span></div>
+                    <div className="kb-testai-metric"><span className="kb-testai-metric-label">Latency</span><span className="kb-testai-metric-value">{testAiResult.latency}</span></div>
+                    <div className="kb-testai-metric"><span className="kb-testai-metric-label">AI credits</span><span className="kb-testai-metric-value">{testAiResult.credits}</span></div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </aside>
         </div>
       )}
 
