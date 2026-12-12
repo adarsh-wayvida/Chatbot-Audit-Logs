@@ -105,6 +105,7 @@ const initialMockTree = [
         author: "Sajan Kumar",
         chunks: 6,
         auditMatches: 38,
+      relatedArticleIds: ["doc-assessments","doc-live-class-setup","doc-pricing-coupons"],
         vectorIndexed: true,
         versions: [
           { version: "v2.1 (Current)", date: "2 Dec 2026, 04:30 pm", author: "Sajan Kumar", changes: "Added FAQ for student portal retrieval", isPinned: false },
@@ -126,6 +127,7 @@ const initialMockTree = [
         author: "Archana S",
         chunks: 4,
         auditMatches: 84,
+      relatedArticleIds: ["doc-getting-started-wayvida","doc-pricing-coupons"],
         vectorIndexed: true,
         versions: [
           { version: "v1.2 (Current)", date: "28 Nov 2026, 11:15 am", author: "Archana S", changes: "Updated live class cohort refund rules", isPinned: false },
@@ -161,6 +163,7 @@ const initialMockTree = [
         author: "Manukrishna",
         chunks: 5,
         auditMatches: 33,
+      relatedArticleIds: ["doc-live-webinar","doc-course-mgmt"],
         vectorIndexed: true,
         versions: [
           { version: "v1.0 (Current)", date: "01 Dec 2026, 10:05 am", author: "Manukrishna", changes: "Initial live class setup instructions", isPinned: false }
@@ -239,6 +242,7 @@ const initialMockTree = [
         author: "Sajan Kumar",
         chunks: 9,
         auditMatches: 96,
+      relatedArticleIds: ["doc-getting-started-wayvida","doc-student-analytics"],
         vectorIndexed: true,
         versions: [
           { version: "v1.3 (Current)", date: "04 Dec 2026, 11:10 am", author: "Sajan Kumar", changes: "Added AI Search and retrieval guidance", isPinned: false }
@@ -496,6 +500,13 @@ export default function KnowledgeBase() {
   const [draggingQaId, setDraggingQaId] = useState(null);
   const [dragOverQaId, setDragOverQaId] = useState(null);
   const [editQaMenuId, setEditQaMenuId] = useState(null);
+  const [editRelatedIds, setEditRelatedIds] = useState([]);
+  const [editRelatedOpen, setEditRelatedOpen] = useState(true);
+  const [editRelatedSearch, setEditRelatedSearch] = useState("");
+  const [editRelatedPickerOpen, setEditRelatedPickerOpen] = useState(false);
+  const [dragRelatedId, setDragRelatedId] = useState(null);
+  const editRelatedPickerRef = useRef(null);
+  const [relatedModal, setRelatedModal] = useState(null); // { mode:'add'|'edit'|'manage', docId, ids:[] }
   const [faqGenerationMeta, setFaqGenerationMeta] = useState(null);
   const [showFaqGenDetails, setShowFaqGenDetails] = useState(false);
   const [faqAuditLog, setFaqAuditLog] = useState([]);
@@ -526,8 +537,13 @@ export default function KnowledgeBase() {
   const [showUnsavedConfirm, setShowUnsavedConfirm] = useState(false);
   const [addIndexingState, setAddIndexingState] = useState(null); // null | 'indexing' | 'done'
   const [addValidationError, setAddValidationError] = useState("");
+  const [addRelatedIds, setAddRelatedIds] = useState([]);
+  const [addRelatedOpen, setAddRelatedOpen] = useState(true);
+  const [addRelatedSearch, setAddRelatedSearch] = useState("");
+  const [addRelatedPickerOpen, setAddRelatedPickerOpen] = useState(false);
   const addEditorRef = useRef(null);
   const addQaMenuRef = useRef(null);
+  const addRelatedPickerRef = useRef(null);
 
   // Full-viewport editor flow
   const [editorSaveStatus, setEditorSaveStatus] = useState("idle"); // idle|dirty|saving|saved|failed
@@ -1279,6 +1295,12 @@ export default function KnowledgeBase() {
     const isDraftCtx = doc.status === "Draft" || (doc.status === "Published" && doc.hasDraftChanges);
     setEditTitle((doc.status === "Published" && doc.hasDraftChanges && doc.draftName) ? doc.draftName : (doc.name || "Course Management & Curriculum Setup"));
     setEditVectorIndexed((doc.status === "Published" && doc.hasDraftChanges && doc.draftVectorIndexed !== undefined) ? doc.draftVectorIndexed !== false : (doc.vectorIndexed !== false));
+    const draftRelated = (doc.status === "Published" && doc.hasDraftChanges && Array.isArray(doc.draftRelatedArticleIds)) ? doc.draftRelatedArticleIds : null;
+    setEditRelatedIds(Array.isArray(draftRelated) ? draftRelated : (Array.isArray(doc.relatedArticleIds) ? doc.relatedArticleIds : []));
+    setEditRelatedOpen(true);
+    setEditRelatedSearch("");
+    setEditRelatedPickerOpen(false);
+    setDragRelatedId(null);
     setEditDirty(false);
     setEditorSaveStatus("idle");
     setShowEditorLeaveConfirm(false);
@@ -1307,6 +1329,7 @@ export default function KnowledgeBase() {
           ...d,
           name: editTitle || d.name,
           vectorIndexed: editVectorIndexed, // preference only; no indexing while draft
+          relatedArticleIds: editRelatedIds,
           updatedAt: formatUpdatedAt(new Date().toISOString()),
         }));
       } else if (doc.status === "Published") {
@@ -1316,6 +1339,7 @@ export default function KnowledgeBase() {
           draftName: editTitle || d.name,
           draftContent: editorRef.current ? editorRef.current.innerText.trim() : d.draftContent,
           draftVectorIndexed: editVectorIndexed,
+          draftRelatedArticleIds: editRelatedIds,
           updatedAt: formatUpdatedAt(new Date().toISOString()),
         }));
       }
@@ -1335,8 +1359,9 @@ export default function KnowledgeBase() {
           name: editTitle || d.draftName || d.name,
           content: editorRef.current ? editorRef.current.innerText.trim() : (d.draftContent || d.content),
           vectorIndexed: willIndex,
+          relatedArticleIds: editRelatedIds,
           updatedAt: formatUpdatedAt(new Date().toISOString()),
-          draftName: undefined, draftContent: undefined, draftScope: undefined, draftVectorIndexed: undefined,
+          draftName: undefined, draftContent: undefined, draftScope: undefined, draftVectorIndexed: undefined, draftRelatedArticleIds: undefined,
         }));
         if (hasApprovedAi) {
           showToast("Approved FAQs saved and AI Search updated successfully.");
@@ -1353,6 +1378,7 @@ export default function KnowledgeBase() {
         name: editTitle || d.name,
         content: editorRef.current ? editorRef.current.innerText.trim() : d.content,
         vectorIndexed: editVectorIndexed,
+        relatedArticleIds: editRelatedIds,
         updatedAt: formatUpdatedAt(new Date().toISOString()),
       }));
     }
@@ -1656,6 +1682,10 @@ export default function KnowledgeBase() {
     setAddHeading("Normal text");
     setAddFaqPairs([{ id: `add-qa-${Date.now()}`, question: "", answer: "" }]);
     setAddQaMenuId(null);
+    setAddRelatedIds([]);
+    setAddRelatedOpen(true);
+    setAddRelatedSearch("");
+    setAddRelatedPickerOpen(false);
     setAddDirty(false);
     setShowUnsavedConfirm(false);
     setAddIndexingState(null);
@@ -1745,6 +1775,214 @@ export default function KnowledgeBase() {
   const queryCmd = (cmd) => { try { return !!document.queryCommandState(cmd); } catch { return false; } };
   const queryCmdValue = (cmd) => { try { return String(document.queryCommandValue(cmd) || ""); } catch { return ""; } };
 
+
+  const getAllDocs = (items = treeData) => {
+    const out = [];
+    items.forEach((item) => {
+      if (item.type === "folder") out.push(...getAllDocs(item.children || []));
+      else if (item.type === "doc") out.push(item);
+    });
+    return out;
+  };
+
+  const getPublishedArticleOptions = (excludeId = null) =>
+    getAllDocs().filter((d) => d.type === "doc" && d.status === "Published" && d.id !== excludeId);
+
+  const getRelatedDocById = (id) => getAllDocs().find((d) => d.id === id) || null;
+
+  const toggleRelatedPicker = (mode) => {
+    if (mode === "add") setAddRelatedPickerOpen((v) => !v);
+    else setEditRelatedPickerOpen((v) => !v);
+  };
+
+  const addRelatedArticle = (mode, docId, currentId) => {
+    if (!docId || docId === currentId) return;
+    const setter = mode === "add" ? setAddRelatedIds : setEditRelatedIds;
+    setter((prev) => {
+      if (prev.includes(docId) || prev.length >= 5) return prev;
+      return [...prev, docId];
+    });
+    if (mode === "add") { setAddRelatedSearch(""); setAddRelatedPickerOpen(false); markAddDirty(); }
+    else { setEditRelatedSearch(""); setEditRelatedPickerOpen(false); setEditDirty(true); setEditorSaveStatus("dirty"); }
+  };
+
+  const removeRelatedArticle = (mode, docId) => {
+    const setter = mode === "add" ? setAddRelatedIds : setEditRelatedIds;
+    setter((prev) => prev.filter((id) => id !== docId));
+    if (mode === "add") markAddDirty();
+    else { setEditDirty(true); setEditorSaveStatus("dirty"); }
+  };
+
+  const reorderRelatedIds = (mode, fromId, toId) => {
+    if (!fromId || !toId || fromId === toId) return;
+    const setter = mode === "add" ? setAddRelatedIds : setEditRelatedIds;
+    setter((prev) => {
+      const from = prev.indexOf(fromId);
+      const to = prev.indexOf(toId);
+      if (from < 0 || to < 0) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      return next;
+    });
+    if (mode === "add") markAddDirty();
+    else { setEditDirty(true); setEditorSaveStatus("dirty"); }
+  };
+
+
+  const openRelatedModal = (mode, docId = null) => {
+    const ids = mode === "add" ? addRelatedIds : mode === "edit" ? editRelatedIds : (getRelatedDocById(docId)?.relatedArticleIds || getAllDocs().find(d=>d.id===docId)?.relatedArticleIds || []);
+    const sourceDoc = docId ? getAllDocs().find((d) => d.id === docId) : null;
+    const resolvedIds = mode === "manage" ? (Array.isArray(sourceDoc?.relatedArticleIds) ? sourceDoc.relatedArticleIds : []) : ids;
+    setRelatedModal({ mode, docId: mode === "manage" ? docId : (mode === "edit" ? selectedDocId : null), ids: [...resolvedIds], search: "", pickerOpen: false });
+  };
+  const closeRelatedModal = () => setRelatedModal(null);
+  const applyRelatedModal = () => {
+    if (!relatedModal) return;
+    const ids = Array.isArray(relatedModal.ids) ? relatedModal.ids.slice(0,5) : [];
+    if (relatedModal.mode === "add") {
+      setAddRelatedIds(ids); markAddDirty();
+    } else if (relatedModal.mode === "edit") {
+      setEditRelatedIds(ids); setEditDirty(true); setEditorSaveStatus("dirty");
+    } else if (relatedModal.mode === "manage" && relatedModal.docId) {
+      updateDocInTree(relatedModal.docId, (d) => ({ ...d, relatedArticleIds: ids, updatedAt: formatUpdatedAt(new Date().toISOString()) }));
+      showToast("Related articles updated.");
+    }
+    setRelatedModal(null);
+  };
+  const renderRelatedArticlesModal = () => {
+    if (!relatedModal) return null;
+    const currentId = relatedModal.docId || null;
+    const ids = relatedModal.ids || [];
+    const maxed = ids.length >= 5;
+    const setModal = (patch) => setRelatedModal((prev) => ({ ...prev, ...patch }));
+    const toggleId = (id) => {
+      if (!id) return;
+      if (ids.includes(id)) { setModal({ ids: ids.filter((x) => x !== id) }); return; }
+      if (ids.length >= 5) return;
+      setModal({ ids: [...ids, id] });
+    };
+    const reorder = (fromId, toId) => {
+      if (!fromId || !toId || fromId === toId) return;
+      const from = ids.indexOf(fromId); const to = ids.indexOf(toId);
+      if (from < 0 || to < 0) return;
+      const next = [...ids]; const [m] = next.splice(from,1); next.splice(to,0,m); setModal({ ids: next });
+    };
+    const search = (relatedModal.search || "").toLowerCase().trim();
+    const available = getPublishedArticleOptions(currentId)
+      .filter((d) => !ids.includes(d.id))
+      .filter((d) => d.name.toLowerCase().includes(search));
+    const selectedDocs = ids.map((id) => getRelatedDocById(id)).filter(Boolean);
+    // keep missing selected ids visible so user can remove
+    const missingIds = ids.filter((id) => !getRelatedDocById(id));
+
+    return (
+      <div className="kb-modal-overlay" onClick={closeRelatedModal}>
+        <div className="kb-modal-card kb-related-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Manage Related Articles">
+          <div className="kb-modal-header kb-related-modal-header">
+            <div className="kb-modal-title"><span>Manage Related Articles</span></div>
+            <div className="kb-related-modal-header-actions">
+              <button type="button" className="kb-editor-btn kb-editor-btn-cancel" onClick={closeRelatedModal}>Cancel</button>
+              <button type="button" className="kb-editor-btn kb-editor-btn-publish" onClick={applyRelatedModal}>Apply</button>
+            </div>
+          </div>
+
+          <div className="kb-modal-body kb-related-modal-body">
+            <div className="kb-related-search-wrap kb-related-search-wrap-sticky">
+              <FiSearch size={14} className="kb-related-search-icon" />
+              <input
+                type="text"
+                className="kb-related-search-input"
+                placeholder="Search published articles..."
+                value={relatedModal.search || ""}
+                onChange={(e) => setModal({ search: e.target.value })}
+              />
+            </div>
+
+            {maxed && <div className="kb-related-max kb-related-max-inline">Maximum 5 articles selected.</div>}
+
+            <div className="kb-related-selected-block">
+              <div className="kb-related-block-label">Selected · {ids.length}/5</div>
+              {ids.length === 0 ? (
+                <div className="kb-related-empty-list kb-related-empty-inline">No related articles selected.</div>
+              ) : (
+                <div className="kb-related-list kb-related-list-selected">
+                  {ids.map((id) => {
+                    const doc = getRelatedDocById(id);
+                    const missing = !doc;
+                    const unavailable = doc && doc.status !== "Published";
+                    return (
+                      <div
+                        key={id}
+                        className={`kb-related-row selected ${dragRelatedId === id ? "dragging" : ""}`}
+                        draggable
+                        onDragStart={() => setDragRelatedId(id)}
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={(e) => { e.preventDefault(); reorder(dragRelatedId, id); setDragRelatedId(null); }}
+                        onDragEnd={() => setDragRelatedId(null)}
+                      >
+                        <span className="kb-related-drag" title="Drag to reorder" onClick={(e) => e.stopPropagation()}><FiMoreVertical size={14} /></span>
+                        <span
+                          className="kb-related-check checked"
+                          role="button"
+                          tabIndex={0}
+                          aria-label="Deselect related article"
+                          title="Deselect"
+                          onClick={(e) => { e.stopPropagation(); toggleId(id); }}
+                          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); toggleId(id); } }}
+                        ><FiCheck size={12} /></span>
+                        <div className="kb-related-item-main">
+                          <div className="kb-related-item-title">{doc?.name || "Unknown article"}</div>
+                          <div className="kb-related-item-meta">
+                            <span>{doc?.category || "—"}</span>
+                            <span className={`kb-related-status ${String(doc?.status || "missing").toLowerCase()}`}>{doc?.status || "Missing"}</span>
+                          </div>
+                          {(missing || unavailable) && <div className="kb-related-warning">Draft or archived related articles must not appear in Preview. Update this selection.</div>}
+                        </div>
+                        <button type="button" className="kb-related-remove" aria-label="Remove related article" title="Remove" onClick={(e) => { e.stopPropagation(); toggleId(id); }}><FiX size={14} /></button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="kb-related-available-block">
+              <div className="kb-related-block-label">Available articles</div>
+              <div className="kb-related-list kb-related-list-available">
+                {available.length === 0 ? (
+                  <div className="kb-related-empty-list">No published articles found.</div>
+                ) : available.map((doc) => {
+                  const disabled = maxed;
+                  return (
+                    <div
+                      key={doc.id}
+                      className={`kb-related-row ${disabled ? "disabled" : ""}`}
+                      onClick={() => { if (!disabled) toggleId(doc.id); }}
+                      role="button"
+                      tabIndex={disabled ? -1 : 0}
+                      aria-disabled={disabled ? "true" : undefined}
+                      onKeyDown={(e) => { if (disabled) return; if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleId(doc.id); } }}
+                    >
+                      <span className="kb-related-drag kb-related-drag-muted" aria-hidden="true"><FiMoreVertical size={14} /></span>
+                      <span className="kb-related-check" aria-hidden="true"></span>
+                      <div className="kb-related-item-main">
+                        <div className="kb-related-item-title">{doc.name}</div>
+                        <div className="kb-related-item-meta">
+                          <span>{doc.category || "—"}</span>
+                          <span className="kb-related-status published">Published</span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
   const renderMainToolbar = (mode) => {
     const isAdd = mode === "add";
     const activeHeading = isAdd ? addHeading : editHeading;
@@ -1961,7 +2199,8 @@ export default function KnowledgeBase() {
       versions: [
         { version: "v1.0 (Current)", date: stamp, author: "Sajan Kumar", changes: status === "Published" ? "Published new content" : "Saved as draft", isPinned: false }
       ],
-      content: addEditorRef.current ? addEditorRef.current.innerText.trim() : ""
+      content: addEditorRef.current ? addEditorRef.current.innerText.trim() : "",
+      relatedArticleIds: addRelatedIds
     };
   };
 
@@ -2282,6 +2521,9 @@ export default function KnowledgeBase() {
                                         <div className="popover-item" onClick={(e) => handleOpenVersionHistory(child, e)}>
                                           <span>Version History</span>
                                         </div>
+                                        <div className="popover-item" onClick={(e) => { e.stopPropagation(); setActiveMenuId(null); openRelatedModal("manage", child.id); }}>
+                                          <span>Manage Related Articles</span>
+                                        </div>
 
                                         <div className="popover-divider" />
 
@@ -2360,6 +2602,9 @@ export default function KnowledgeBase() {
                               <div className="popover-item" onClick={(e) => handleOpenVersionHistory(item, e)}>
                                 <span>Version History</span>
                               </div>
+                              <div className="popover-item" onClick={(e) => { e.stopPropagation(); setActiveMenuId(null); openRelatedModal("manage", item.id); }}>
+                                <span>Manage Related Articles</span>
+                              </div>
 
                               <div className="popover-divider" />
 
@@ -2416,6 +2661,9 @@ export default function KnowledgeBase() {
                         {addIndexingState === "indexing" ? "Saving…" : editorSaveStatus === "dirty" ? "Unsaved changes" : editorSaveStatus === "saving" ? "Saving…" : editorSaveStatus === "saved" ? "Draft saved" : editorSaveStatus === "failed" ? "Save failed — Try again" : ""}
                       </span>
                       <div className="kb-editor-header-actions">
+                        <button type="button" className="kb-editor-btn kb-editor-btn-cancel" onClick={() => openRelatedModal("add")} disabled={addIndexingState === "indexing"}>
+                          Related Articles ({addRelatedIds.length}/5)
+                        </button>
                         <button type="button" className="kb-editor-btn kb-editor-btn-cancel" onClick={handleAddCancel} disabled={addIndexingState === "indexing"}>
                           Cancel
                         </button>
@@ -2540,6 +2788,9 @@ export default function KnowledgeBase() {
                         {editorSaveStatus === "dirty" ? "Unsaved changes" : editorSaveStatus === "saving" ? "Saving…" : editorSaveStatus === "saved" ? (findDocInTree(selectedDocId)?.status === "Published" ? "Changes saved" : "Draft saved") : editorSaveStatus === "failed" ? "Save failed — Try again" : ""}
                       </span>
                       <div className="kb-editor-header-actions">
+                        <button type="button" className="kb-editor-btn kb-editor-btn-cancel" onClick={() => openRelatedModal("edit", selectedDocId)} disabled={editorSaveStatus === "saving"}>
+                          Related Articles ({editRelatedIds.length}/5)
+                        </button>
                         <button type="button" className="kb-editor-btn kb-editor-btn-cancel" onClick={requestEditorLeave} disabled={editorSaveStatus === "saving"}>
                           Cancel
                         </button>
@@ -2649,7 +2900,6 @@ export default function KnowledgeBase() {
                         </ul>
                       </div>
                     </div>
-
 </div>
                 </>
               ) : (
@@ -2682,7 +2932,7 @@ export default function KnowledgeBase() {
                             Publish
                           </button>
                         )}
-                        {(selectedDoc.status === "Draft" || selectedDoc.hasDraftChanges) && (
+                        {(selectedDoc.status === "Draft" || selectedDoc.status === "Published" || selectedDoc.hasDraftChanges) && (
                           <div className="kb-preview-more-wrap" ref={previewMenuRef}>
                             <button
                               type="button"
@@ -2698,6 +2948,7 @@ export default function KnowledgeBase() {
                               <div className="kb-preview-more-menu" role="menu">
                                 <button type="button" className="kb-preview-more-item" onClick={() => { setMoveDocModal({ docId: selectedDoc.id, folderName: selectedDoc.category || getDefaultFolderForSelection() }); setPreviewMenuOpen(false); }}>Move to another folder</button>
                                 <button type="button" className="kb-preview-more-item" onClick={() => duplicateDoc(selectedDoc)}>Duplicate</button>
+                                <button type="button" className="kb-preview-more-item" onClick={() => { openRelatedModal("manage", selectedDoc.id); setPreviewMenuOpen(false); }}>Manage Related Articles</button>
                                 {selectedDoc.hasDraftChanges && selectedDoc.status === "Published" && (
                                   <button type="button" className="kb-preview-more-item danger" onClick={() => { setDiscardDraftChangesConfirmDoc(selectedDoc); setPreviewMenuOpen(false); }}>Discard draft changes</button>
                                 )}
@@ -2758,6 +3009,35 @@ export default function KnowledgeBase() {
                       <div className="kb-doc-body-preview">
                         {renderDocContent(selectedDoc.content)}
                       </div>
+
+                      {(() => {
+                        const relIds = Array.isArray(selectedDoc.relatedArticleIds) ? selectedDoc.relatedArticleIds : [];
+                        if (relIds.length === 0) return null;
+                        const relDocs = relIds.map((id) => getRelatedDocById(id)).filter(Boolean);
+                        const visible = relDocs.filter((d) => d.status === "Published");
+                        const hasHidden = relDocs.some((d) => d.status !== "Published") || relIds.some((id) => !getRelatedDocById(id));
+                        return (
+                          <div className="kb-related-preview">
+                            <h4 className="kb-related-preview-title">You may also find these helpful</h4>
+                            {hasHidden && (
+                              <div className="kb-related-preview-warning">Some related articles are drafts or archived and are hidden from Preview.</div>
+                            )}
+                            {visible.length > 0 && (
+                              <div className="kb-related-preview-list">
+                                {visible.map((doc) => (
+                                  <button key={doc.id} type="button" className="kb-related-preview-row" onClick={() => setSelectedDocId(doc.id)}>
+                                    <span className="kb-related-preview-row-main">
+                                      <span className="kb-related-preview-row-title">{doc.name}</span>
+                                      <span className="kb-related-preview-row-meta">{doc.category || "—"}</span>
+                                    </span>
+                                    <FiChevronRight size={14} className="kb-related-preview-row-arrow" />
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
                   )}
                 </>
@@ -2864,6 +3144,8 @@ export default function KnowledgeBase() {
           </div>
         </div>
       )}
+
+      {renderRelatedArticlesModal()}
 
       {/* TEST AI ANSWER DRAWER (UI-only prototype) */}
       {testAiOpen && (
